@@ -1,4 +1,4 @@
-/** Rize şubesi güncel (aktif) sınav tanımları */
+/** Rize şubesi güncel (aktif) sınav tanımları — başvuru kapalı; liste boş */
 export type RizeSinavTanim = {
   metin: string
   tarih: string
@@ -7,22 +7,8 @@ export type RizeSinavTanim = {
   siniflar: readonly string[]
 }
 
-export const rizeAktifSinavlar: readonly RizeSinavTanim[] = [
-  {
-    metin: "TYT hazır bulunuşluk sınavı",
-    tarih: "10 Ekim Cumartesi",
-    saat: "10.00",
-    yer: "Sağlık Bilimleri Fakültesi",
-    siniflar: ["11. Sınıf", "12. Sınıf", "Mezun"],
-  },
-  {
-    metin: "11. Sınıf hazır bulunuşluk sınavı",
-    tarih: "10 Ekim Cumartesi",
-    saat: "10.00",
-    yer: "Sağlık Bilimleri Fakültesi",
-    siniflar: ["11. Sınıf"],
-  },
-] as const
+/** Aktif sınav yok — yeni başvuru alınmıyor */
+export const rizeAktifSinavlar: readonly RizeSinavTanim[] = [] as const
 
 export const rizeSinavSecenekleri = rizeAktifSinavlar.map((s) => s.metin)
 

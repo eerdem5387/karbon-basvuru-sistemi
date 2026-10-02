@@ -1209,7 +1209,7 @@ export default function HomePage() {
             className="text-center mb-12"
           >
             <p className="text-lg text-gray-600">
-              Lütfen başvuru yapmak istediğiniz şubeyi seçiniz
+              Lütfen şubenizi seçiniz
             </p>
           </motion.div>
 
@@ -1240,10 +1240,10 @@ export default function HomePage() {
                     RİZE
                   </h4>
                   <p className="text-[10px] sm:text-sm md:text-base text-gray-600 mb-2 sm:mb-4 md:mb-6 hidden sm:block">
-                    10 Ekim hazır bulunuşluk sınavları başvurusu için tıklayın
+                    Başvuru durumu için tıklayın
                   </p>
                   <div className="inline-flex items-center text-green-600 font-semibold text-xs sm:text-sm md:text-base group-hover:gap-3 gap-1 sm:gap-2 transition-all">
-                    <span>Başvuru</span>
+                    <span>Bilgi</span>
                     <svg className="w-3 h-3 sm:w-4 sm:h-4 md:w-5 md:h-5 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                     </svg>
@@ -1336,7 +1336,65 @@ export default function HomePage() {
     )
   }
 
-  // Başvuru Formu (şube seçildikten sonra)
+  // Başvuru kapalı — bilgilendirme ekranı
+  if (selectedSube === 'Rize' || selectedSube === 'Trabzon') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
+        <header className="bg-white shadow-md">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <button
+                type="button"
+                onClick={() => setSelectedSube(null)}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+                <span className="font-medium">Şube Seçimi</span>
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="relative h-16 w-16 sm:h-20 sm:w-20 flex-shrink-0">
+                  <Image src="/logo.png" alt="Karbon Kurs Plus Logo" width={80} height={80} className="h-full w-full object-contain" />
+                </div>
+                <div className="text-left">
+                  <h2 className="text-2xl sm:text-3xl font-bold text-indigo-700">Karbon Kurs Plus</h2>
+                  <p className={`text-lg font-semibold ${selectedSube === 'Rize' ? 'text-green-600' : 'text-blue-600'}`}>
+                    {selectedSube} Şubesi
+                  </p>
+                </div>
+              </div>
+              <div className="w-20 hidden sm:block" aria-hidden />
+            </div>
+          </div>
+        </header>
+
+        <main className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="bg-white rounded-2xl shadow-xl border border-indigo-100 overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4">
+              <h1 className="text-xl sm:text-2xl font-bold text-white text-center">Başvurular Kapalı</h1>
+            </div>
+            <div className="p-8 sm:p-10">
+              <p className="text-gray-800 text-lg sm:text-xl leading-relaxed text-center font-medium">
+                Şu anda sınav başvurusu alınmamaktadır. Katılımınız ve ilginiz için teşekkür ederiz.
+              </p>
+            </div>
+          </motion.div>
+        </main>
+
+        <div className="text-center text-gray-600 text-sm py-8">
+          <p>© 2025 Karbon Kurs Plus Başvuru Sistemi. Tüm hakları saklıdır.</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Başvuru Formu (şube seçildikten sonra — şu an kapalı)
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
       {/* Header */}
