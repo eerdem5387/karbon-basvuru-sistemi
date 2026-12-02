@@ -1,17 +1,16 @@
 'use client'
 
-import { useEffect, useState, useMemo } from 'react'
-import { useSession } from 'next-auth/react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut } from 'next-auth/react'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
-import { rizeSinavSecenekleri } from '@/lib/validations'
+import { SuperAdminCubugu, useAdminSube, useSubeSinavlari } from '@/components/admin/useAdminSube'
 import type { AdminBasvuru } from '@/lib/admin-basvuru'
 import { BasvuruDetailModal } from '@/components/admin/BasvuruDetailModal'
 
-export default function AdminArsivPage() {
-  const { data: session, status } = useSession()
+function AdminArsivPage() {
+  const { status, isSuper, sube, ekle } = useAdminSube()
   const router = useRouter()
   const [basvurular, setBasvurular] = useState<AdminBasvuru[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -25,7 +24,8 @@ export default function AdminArsivPage() {
   const [filterSinav, setFilterSinav] = useState('')
   const [showFilters, setShowFilters] = useState(false)
 
-  const isRize = session?.user?.kurumSube === 'Rize'
+  const sinavlar = useSubeSinavlari(status === 'authenticated', ekle, sube)
+  const sinavKolonu = sinavlar.length > 0 || basvurular.some((b) => !!b.sinavSecimi)
 
   const bugunTurkey = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' })
 
@@ -38,7 +38,7 @@ export default function AdminArsivPage() {
   const fetchBasvurular = async () => {
     try {
       setIsLoading(true)
-      const response = await fetch(`/api/admin/basvurular?arsiv=true&_t=${Date.now()}`, {
+      const response = await fetch(ekle(`/api/admin/basvurular?arsiv=true&_t=${Date.now()}`), {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
       })
@@ -69,7 +69,8 @@ export default function AdminArsivPage() {
     if (status === 'authenticated') {
       fetchBasvurular()
     }
-  }, [status])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, sube])
 
   const handleExport = async () => {
     try {
@@ -80,9 +81,9 @@ export default function AdminArsivPage() {
       if (filterTarihBitis) params.append('tarihBitis', filterTarihBitis)
       if (filterSinif) params.append('sinif', filterSinif)
       if (filterOkul) params.append('okul', filterOkul)
-      if (isRize && filterSinav) params.append('sinav', filterSinav)
+      if (filterSinav) params.append('sinav', filterSinav)
       params.set('_t', String(Date.now()))
-      const response = await fetch(`/api/admin/export?${params.toString()}`, {
+      const response = await fetch(ekle(`/api/admin/export?${params.toString()}`), {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' },
       })
@@ -163,18 +164,19 @@ export default function AdminArsivPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {isSuper && <SuperAdminCubugu sube={sube} />}
       <header className="bg-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-wrap justify-between items-center gap-4">
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Arşivlenmiş başvurular</h1>
               <p className="text-sm text-gray-600">
-                {session?.user?.kurumSube} şubesi — ana listede gizli, veri silinmedi
+                {sube} şubesi — ana listede gizli, veri silinmedi
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href="/admin/dashboard"
+                href={ekle('/admin/dashboard')}
                 className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition duration-200"
               >
                 Ana liste
@@ -313,7 +315,7 @@ export default function AdminArsivPage() {
                     ))}
                   </select>
                 </div>
-                {isRize && (
+                {sinavKolonu && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">Sınav</label>
                     <select
@@ -322,7 +324,7 @@ export default function AdminArsivPage() {
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg"
                     >
                       <option value="">Tümü</option>
-                      {rizeSinavSecenekleri.map((sinav) => (
+                      {sinavlar.map(({ ad: sinav }) => (
                         <option key={sinav} value={sinav}>
                           {sinav}
                         </option>
@@ -342,7 +344,7 @@ export default function AdminArsivPage() {
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Öğrenci</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Okul / Sınıf</th>
-                  {isRize && (
+                  {sinavKolonu && (
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Sınav</th>
                   )}
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">İletişim</th>
@@ -353,7 +355,7 @@ export default function AdminArsivPage() {
               <tbody className="divide-y divide-gray-200">
                 {filteredBasvurular.length === 0 ? (
                   <tr>
-                    <td colSpan={isRize ? 6 : 5} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={sinavKolonu ? 6 : 5} className="px-6 py-12 text-center text-gray-500">
                       {basvurular.length === 0 ? 'Arşivde kayıt yok.' : 'Filtreye uygun kayıt yok.'}
                     </td>
                   </tr>
@@ -376,7 +378,7 @@ export default function AdminArsivPage() {
                         </div>
                         <div className="text-sm text-gray-500">{basvuru.ogrenciSinifi}</div>
                       </td>
-                      {isRize && (
+                      {sinavKolonu && (
                         <td className="px-6 py-4 max-w-xs">
                           <div className="text-sm text-gray-900 truncate" title={basvuru.sinavSecimi || '—'}>
                             {basvuru.sinavSecimi || '—'}
@@ -416,5 +418,13 @@ export default function AdminArsivPage() {
         />
       )}
     </div>
+  )
+}
+
+export default function Sayfa() {
+  return (
+    <Suspense>
+      <AdminArsivPage />
+    </Suspense>
   )
 }

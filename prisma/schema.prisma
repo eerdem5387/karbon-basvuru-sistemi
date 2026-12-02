@@ -8,43 +8,87 @@ datasource db {
 }
 
 model Basvuru {
-  id               String   @id @default(cuid())
-  ogrenciAdSoyad   String
-  ogrenciTc        String
-  okul             String
-  ogrenciSinifi    String
-  ogrenciSube      String   @default("Belirtilmedi")
-  kurumSube        String   @default("Rize")
-  sinavGunu        String   @default("Belirtilmedi")
-  // Rize için sınav seçimi
-  sinavSecimi      String?  // Sadece Rize için kullanılacak
+  id             String   @id @default(cuid())
+  ogrenciAdSoyad String
+  ogrenciTc      String
+  okul           String
+  ogrenciSinifi  String
+  ogrenciSube    String   @default("Belirtilmedi")
+  kurumSube      String   @default("Rize")
+  sinavGunu      String   @default("Belirtilmedi")
+  /// Başvurulan sınav (süper admin panelinden tanımlanır). Eski başvurularda boştur.
+  sinavId        String?
+  sinav          Sinav?   @relation(fields: [sinavId], references: [id], onDelete: SetNull)
+  /// Başvuru anındaki sınav adı (sınav sonradan silinse/yeniden adlandırılsa da kayıtta kalır)
+  sinavSecimi    String?
+  /// Velinin formda seçtiği oturum (sınavın oturumu varsa). Etiketi ayrıca `oturum` alanına yazılır.
+  oturumId       String?
+  oturumKaydi    Oturum?  @relation(fields: [oturumId], references: [id], onDelete: SetNull)
   // Sınav giriş belgesi bilgileri (sadece Rize için)
-  sinavSaati       String?
-  siraNumarasi     String?
-  oturum           String?
-  sinavSalonu      String?
-  sinavAdresi      String?
-  sinavTarihi      String?
-  digerNotlar      String?
-  babaAdSoyad      String
-  babaMeslek       String
-  babaDurumu       String   @default("Sağ")
-  babaIsAdresi     String   @default("")
-  babaCepTel       String
-  anneAdSoyad      String
-  anneMeslek       String
-  anneDurumu       String   @default("Sağ")
-  anneIsAdresi     String   @default("")
-  anneCepTel       String
-  email            String
-  arsivlendi       Boolean  @default(false)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  sinavSaati     String?
+  siraNumarasi   String?
+  oturum         String?
+  sinavSalonu    String?
+  sinavAdresi    String?
+  sinavTarihi    String?
+  digerNotlar    String?
+  babaAdSoyad    String
+  babaMeslek     String
+  babaDurumu     String   @default("Sağ")
+  babaIsAdresi   String   @default("")
+  babaCepTel     String
+  anneAdSoyad    String
+  anneMeslek     String
+  anneDurumu     String   @default("Sağ")
+  anneIsAdresi   String   @default("")
+  anneCepTel     String
+  adresIl        String   @default("")
+  adresIlce      String   @default("")
+  adresMahalle   String   @default("")
+  adresDetay     String   @default("")
+  email          String   @default("")
+  arsivlendi     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([ogrenciTc])
   @@index([email])
   @@index([kurumSube])
   @@index([arsivlendi])
+  @@index([sinavId])
+  @@index([ogrenciTc, sinavId])
+  @@index([oturumId])
+}
+
+/// Süper admin tarafından tanımlanan bursluluk sınavı. Her sınav tek bir şubeye aittir.
+model Sinav {
+  id         String    @id @default(cuid())
+  kurumSube  String
+  ad         String
+  /// Sınav günü (saat bilgisi `saat` alanında tutulur)
+  tarih      DateTime  @db.Date
+  saat       String
+  yer        String    @default("")
+  /// Başvurabilecek sınıflar; boşsa şubenin tüm sınıfları başvurabilir
+  siniflar   String[]  @default([])
+  /// Başvuruya açık mı (formda görünür mü)
+  aktif      Boolean   @default(false)
+  /// Geçmiş sınav: başvuruları admin panelinde "Yedek" listesine düşer
+  arsivde    Boolean   @default(false)
+  basvurular Basvuru[]
+  oturumlar  Oturum[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([kurumSube, ad])
+  @@index([kurumSube, aktif])
+}
+
+/// Şube bazında başvuru formu ayarı
+model SubeAyar {
+  kurumSube    String   @id
+  basvuruAktif Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
 }
 
 model Admin {
@@ -52,9 +96,31 @@ model Admin {
   email     String   @unique
   password  String
   name      String
-  kurumSube String   @default("Rize")
+  /// SUPER_ADMIN: tüm şubeler + sınav/form/yönetici yönetimi; SUBE_ADMIN: yalnızca kendi şubesi
+  rol       String   @default("SUBE_ADMIN")
+  /// Şube adminleri için zorunlu; süper adminde boştur
+  kurumSube String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
+
   @@index([kurumSube])
+}
+
+/// Sınavın oturumları (süper admin panelinden eklenir). Sınavın aktif oturumu varsa veli birini seçmek zorundadır.
+model Oturum {
+  id         String    @id @default(cuid())
+  sinavId    String
+  sinav      Sinav     @relation(fields: [sinavId], references: [id], onDelete: Cascade)
+  /// Örn. "1. Oturum"
+  ad         String
+  tarih      DateTime  @db.Date
+  saat       String
+  /// Formda seçilebilir mi
+  aktif      Boolean   @default(true)
+  basvurular Basvuru[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([sinavId, tarih, saat])
+  @@index([sinavId])
 }

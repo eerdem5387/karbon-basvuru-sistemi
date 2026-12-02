@@ -7,6 +7,7 @@ export interface AdminBasvuru {
   ogrenciSube: string
   kurumSube: string
   sinavGunu: string
+  sinavId: string | null
   sinavSecimi: string | null
   sinavSaati: string | null
   siraNumarasi: string | null
@@ -25,6 +26,10 @@ export interface AdminBasvuru {
   anneDurumu: string
   anneIsAdresi: string
   anneCepTel: string
+  adresIl: string
+  adresIlce: string
+  adresMahalle: string
+  adresDetay: string
   email: string
   arsivlendi?: boolean
   createdAt: string

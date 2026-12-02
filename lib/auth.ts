@@ -41,6 +41,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             id: admin.id,
             email: admin.email,
             name: admin.name,
+            rol: admin.rol,
             kurumSube: admin.kurumSube,
           }
         } catch (error) {
@@ -61,6 +62,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
+        token.rol = user.rol
         token.kurumSube = user.kurumSube
       }
       return token
@@ -68,7 +70,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string
-        session.user.kurumSube = token.kurumSube as string
+        session.user.rol = (token.rol as string | undefined) ?? "SUBE_ADMIN"
+        session.user.kurumSube = (token.kurumSube as string | null | undefined) ?? null
       }
       return session
     }

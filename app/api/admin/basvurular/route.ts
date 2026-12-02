@@ -1,119 +1,32 @@
 import { NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
-import { prisma } from "@/lib/prisma"
-import { findManyBasvuruForAdminApi } from "@/lib/basvuru-arsiv-db"
-import {
-  anaListeBasvurusu,
-  arsivBasvurusu,
-  basvuruSubeEslesir,
-  yedekBasvurusu,
-} from "@/lib/admin-basvuru-filter"
+import { yetkiliSube } from "@/lib/yetki"
+import { subeBasvurulari } from "@/lib/admin-basvuru-db"
+import { listeTuruOku } from "@/lib/admin-basvuru-filter"
 
 export async function GET(request: Request) {
   try {
-    const session = await auth()
-    
-    if (!session || !session.user) {
-      console.error('[Admin API] Session yok veya user yok')
-      return NextResponse.json(
-        { error: "Yetkisiz erişim" },
-        { status: 401 }
-      )
-    }
-    
-    // Admin kullanıcısının şubesine göre başvuruları filtrele
-    const kurumSube = session.user.kurumSube
-    
-    if (!kurumSube) {
-      console.error('[Admin API] kurumSube yok:', session.user)
-      return NextResponse.json(
-        { error: "Kurum şubesi bilgisi bulunamadı" },
-        { status: 500 }
-      )
-    }
-    
-    console.log('[Admin API] Kurum Şube:', kurumSube)
+    const y = await yetkiliSube(request)
+    if (!y.ok) return y.yanit
 
-    const params = new URL(request.url).searchParams
-    const arsivOnly = params.get('arsiv') === 'true'
-    const yedekOnly = params.get('yedek') === 'true'
+    const tur = listeTuruOku(new URL(request.url).searchParams)
+    const basvurular = await subeBasvurulari(y.deger.kurumSube, tur)
 
-    // Önce tüm başvuruları say
-    const toplamBasvuru = await prisma.basvuru.count()
-    console.log('[Admin API] Toplam başvuru:', toplamBasvuru)
-    
-    // arsivlendi sütunu yoksa (migration uygulanmamış DB) select ile yine de çalışır
-    const tumBasvurular = await findManyBasvuruForAdminApi()
-    
-    console.log('[Admin API] Tüm başvuru sayısı:', tumBasvurular.length)
-    
-    const basvurular = tumBasvurular.filter((b) => basvuruSubeEslesir(b, kurumSube))
-
-    const basvurularListelenen = basvurular.filter((b) => {
-      const kayit = { ...b, arsivlendi: Boolean((b as { arsivlendi?: boolean }).arsivlendi) }
-      if (yedekOnly) return yedekBasvurusu(kayit, kurumSube)
-      if (arsivOnly) return arsivBasvurusu(kayit, kurumSube)
-      return anaListeBasvurusu(kayit, kurumSube)
-    })
-
-    console.log('[Admin API] Filtrelenmiş başvuru sayısı:', basvurularListelenen.length)
-    
-    // Eski başvuruların kurumSube değerini güncelle (asenkron, kullanıcıyı bekletme)
-    const guncellenecekBasvurular = basvurularListelenen.filter(b => 
-      !b.kurumSube || b.kurumSube === '' || b.kurumSube === 'Belirtilmedi'
-    )
-    
-    if (guncellenecekBasvurular.length > 0) {
-      // Arka planda güncelle, kullanıcıyı bekletme
-      Promise.all(
-        guncellenecekBasvurular.map(async (basvuru) => {
-          const okulAdi = basvuru.okul.toUpperCase()
-          const yeniKurumSube = okulAdi.includes('RİZE') ? 'Rize' : okulAdi.includes('TRABZON') ? 'Trabzon' : kurumSube
-          
-          return prisma.basvuru.update({
-            where: { id: basvuru.id },
-            data: { kurumSube: yeniKurumSube }
-          }).catch(() => {
-            // Hata olsa bile devam et
-          })
-        })
-      ).catch(() => {
-        // Toplu güncelleme hatası - logla ama kullanıcıya gösterme
-      })
-    }
-    
-    return NextResponse.json(basvurularListelenen, {
+    return NextResponse.json(basvurular, {
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0',
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
       },
     })
   } catch (error) {
     console.error("Başvurular getirme hatası:", error)
-    console.error("Error details:", {
-      message: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : undefined,
-      error: JSON.stringify(error, null, 2)
-    })
-    
-    // Prisma connection errors
-    if (error && typeof error === 'object' && 'code' in error) {
-      if (error.code === 'P1001' || error.code === 'P1002') {
-        return NextResponse.json(
-          { error: "Veritabanı bağlantı hatası" },
-          { status: 503 }
-        )
+
+    if (error && typeof error === "object" && "code" in error) {
+      if (error.code === "P1001" || error.code === "P1002") {
+        return NextResponse.json({ error: "Veritabanı bağlantı hatası" }, { status: 503 })
       }
     }
-    
-    return NextResponse.json(
-      { 
-        error: "Başvurular getirilirken bir hata oluştu",
-        details: error instanceof Error ? error.message : 'Bilinmeyen hata'
-      },
-      { status: 500 }
-    )
+
+    return NextResponse.json({ error: "Başvurular getirilirken bir hata oluştu" }, { status: 500 })
   }
 }
-

@@ -1,0 +1,84 @@
+/** Şube kimlikleri (istemci ve sunucuda kullanılabilir; veri içermez). */
+export const SUBE_KODLARI = ["rize", "trabzon"] as const
+export type SubeKod = (typeof SUBE_KODLARI)[number]
+
+/** Veritabanındaki `kurumSube` değerleri */
+export const SUBE_ADLARI = ["Rize", "Trabzon"] as const
+export type SubeAd = (typeof SUBE_ADLARI)[number]
+
+export const SUBE_KOD_AD: Record<SubeKod, SubeAd> = { rize: "Rize", trabzon: "Trabzon" }
+
+export function subeAdMi(v: unknown): v is SubeAd {
+  return typeof v === "string" && (SUBE_ADLARI as readonly string[]).includes(v)
+}
+
+export type SubeVeri = {
+  kod: SubeKod
+  ad: SubeAd
+  il: string
+  /** "İl - İlçe - Okul Adı"; boşsa okul adı elle yazılır */
+  okullar: readonly string[]
+  mahalleler: Record<string, readonly string[]>
+  meslekler: readonly string[]
+  siniflar: readonly string[]
+  /** Başvuru sonrası veliye gösterilen iletişim bilgileri */
+  iletisim: SubeIletisim
+}
+
+export type SubeIletisim = {
+  /** Google Haritalar bağlantısı */
+  konum: string
+  /** Başında 0 olan 11 haneli numara, örn. "05333984747" */
+  telefon: string
+  instagram: string
+}
+
+/** "05333984747" -> "0533 398 47 47" */
+export function telefonEtiketi(tel: string): string {
+  const d = tel.replace(/\D/g, "")
+  return d.length === 11 ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7, 9)} ${d.slice(9)}` : tel
+}
+
+/** Formda veliye gösterilen oturum (veritabanından) */
+export type FormOturum = {
+  id: string
+  /** Örn. "1. Oturum" */
+  ad: string
+  /** YYYY-MM-DD */
+  tarih: string
+  saat: string
+}
+
+/** Formda veliye gösterilen sınav (veritabanından) */
+export type FormSinav = {
+  id: string
+  ad: string
+  /** YYYY-MM-DD */
+  tarih: string
+  saat: string
+  yer: string
+  siniflar: string[]
+  /** Aktif oturumlar (tarih, saate göre). Boşsa oturum seçilmez. */
+  oturumlar: FormOturum[]
+}
+
+/** "9 Ocak 2027 Cumartesi" */
+export function tarihEtiketi(isoGun: string): string {
+  const [y, m, d] = isoGun.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("tr-TR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    weekday: "long",
+    timeZone: "UTC",
+  })
+}
+
+export function sinavSinifaUygun(sinav: Pick<FormSinav, "siniflar">, sinif: string): boolean {
+  return sinav.siniflar.length === 0 || sinav.siniflar.includes(sinif)
+}
+
+/** "1. Oturum · 9 Ocak 2027 Cumartesi · 09:30" */
+export function oturumEtiketi(o: Pick<FormOturum, "ad" | "tarih" | "saat">): string {
+  return `${o.ad} · ${tarihEtiketi(o.tarih)} · ${o.saat}`
+}

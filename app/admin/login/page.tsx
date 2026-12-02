@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { signIn } from 'next-auth/react'
+import { getSession, signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
@@ -30,7 +30,8 @@ export default function AdminLoginPage() {
         return
       }
 
-      router.push('/admin/dashboard')
+      const oturum = await getSession()
+      router.push(oturum?.user?.rol === 'SUPER_ADMIN' ? '/admin/yonetim' : '/admin/dashboard')
       router.refresh()
     } catch (error) {
       console.error('Login error:', error)

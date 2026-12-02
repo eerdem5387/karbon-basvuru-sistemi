@@ -14,14 +14,14 @@ Her admin **sadece kendi şubesinin** başvurularını görebilir. Sistemde **4 
 ```bash
 # Rize admini oluşturma
 ADMIN_EMAIL="rize@karbonkursplus.com"
-ADMIN_PASSWORD="güvenli123"
+ADMIN_PASSWORD="<guclu-sifre>"
 ADMIN_NAME="Rize Yönetici"
 ADMIN_KURUM_SUBE="Rize"
 npm run create-admin
 
 # Trabzon admini oluşturma
 ADMIN_EMAIL="trabzon@karbonkursplus.com"
-ADMIN_PASSWORD="güvenli456"
+ADMIN_PASSWORD="<guclu-sifre>"
 ADMIN_NAME="Trabzon Yönetici"
 ADMIN_KURUM_SUBE="Trabzon"
 npm run create-admin

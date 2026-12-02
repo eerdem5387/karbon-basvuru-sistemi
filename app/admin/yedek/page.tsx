@@ -1,16 +1,16 @@
 'use client'
 
-import { useEffect, useState, useMemo } from 'react'
-import { useSession } from 'next-auth/react'
+import { Suspense, useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut } from 'next-auth/react'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
 import type { AdminBasvuru } from '@/lib/admin-basvuru'
 import { BasvuruDetailModal } from '@/components/admin/BasvuruDetailModal'
+import { SuperAdminCubugu, useAdminSube } from '@/components/admin/useAdminSube'
 
-export default function AdminYedekPage() {
-  const { data: session, status } = useSession()
+function AdminYedekPage() {
+  const { status, isSuper, sube, ekle } = useAdminSube()
   const router = useRouter()
   const [basvurular, setBasvurular] = useState<AdminBasvuru[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -27,15 +27,13 @@ export default function AdminYedekPage() {
   useEffect(() => {
     if (status === 'unauthenticated') {
       router.push('/admin/login')
-    } else if (status === 'authenticated' && session?.user?.kurumSube !== 'Rize') {
-      router.push('/admin/dashboard')
     }
-  }, [status, session, router])
+  }, [status, router])
 
   const fetchBasvurular = async () => {
     try {
       setIsLoading(true)
-      const response = await fetch(`/api/admin/basvurular?yedek=true&_t=${Date.now()}`, {
+      const response = await fetch(ekle(`/api/admin/basvurular?yedek=true&_t=${Date.now()}`), {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
       })
@@ -59,10 +57,11 @@ export default function AdminYedekPage() {
   }
 
   useEffect(() => {
-    if (status === 'authenticated' && session?.user?.kurumSube === 'Rize') {
+    if (status === 'authenticated') {
       fetchBasvurular()
     }
-  }, [status, session?.user?.kurumSube])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, sube])
 
   const handleExport = async () => {
     try {
@@ -75,7 +74,7 @@ export default function AdminYedekPage() {
       if (filterOkul) params.append('okul', filterOkul)
       if (filterSinav) params.append('sinav', filterSinav)
       params.set('_t', String(Date.now()))
-      const response = await fetch(`/api/admin/export?${params.toString()}`, {
+      const response = await fetch(ekle(`/api/admin/export?${params.toString()}`), {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' },
       })
@@ -92,7 +91,7 @@ export default function AdminYedekPage() {
         filterTarihBaslangic || filterTarihBitis || filterSinif || filterOkul || filterSinav
           ? '-filtrelenmis'
           : ''
-      a.download = `yedek-basvurular${filterSuffix}-${new Date().toISOString().split('T')[0]}.xlsx`
+      a.download = `${sube.toLowerCase()}-yedek-basvurular${filterSuffix}-${new Date().toISOString().split('T')[0]}.xlsx`
       document.body.appendChild(a)
       a.click()
       window.URL.revokeObjectURL(url)
@@ -159,24 +158,25 @@ export default function AdminYedekPage() {
     )
   }
 
-  if (status === 'unauthenticated' || session?.user?.kurumSube !== 'Rize') {
+  if (status === 'unauthenticated') {
     return null
   }
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {isSuper && <SuperAdminCubugu sube={sube} />}
       <header className="bg-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-wrap justify-between items-center gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Yedek — eski sınav başvuruları</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Yedek — {sube} şubesi eski sınav başvuruları</h1>
               <p className="text-sm text-gray-600">
-                Güncel olmayan sınavlara yapılan başvurular. Ana listede görünmez; veri silinmedi.
+                Geçmişe alınmış sınavlara ve eski sisteme ait başvurular. Ana listede görünmez; veri silinmedi.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href="/admin/dashboard"
+                href={ekle('/admin/dashboard')}
                 className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition duration-200"
               >
                 Ana liste
@@ -406,5 +406,13 @@ export default function AdminYedekPage() {
         />
       )}
     </div>
+  )
+}
+
+export default function Sayfa() {
+  return (
+    <Suspense>
+      <AdminYedekPage />
+    </Suspense>
   )
 }

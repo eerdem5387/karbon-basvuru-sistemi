@@ -1,10 +1,31 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
+import { tcKimlikValidator } from "@/lib/validations"
+import { istemciIp, rateLimit } from "@/lib/rate-limit"
 
-const tcSchema = z.string().length(11).regex(/^\d+$/)
+const tcSchema = z
+  .string()
+  .length(11)
+  .regex(/^\d+$/)
+  .refine(tcKimlikValidator)
+
+// IP başına 15 dakikada en fazla 20 sorgu (TC taramasını engellemek için)
+const LIMIT = 20
+const PENCERE_MS = 15 * 60 * 1000
 
 export async function POST(request: Request) {
+  const sinir = rateLimit("sinav-giris-belgesi", istemciIp(request), LIMIT, PENCERE_MS)
+  if (!sinir.izin) {
+    return NextResponse.json(
+      { error: "Çok fazla sorgu yaptınız. Lütfen birkaç dakika sonra tekrar deneyiniz." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.ceil(sinir.sifirlanmaMs / 1000)) },
+      }
+    )
+  }
+
   try {
     const body = await request.json()
     const { ogrenciTc } = body

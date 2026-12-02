@@ -1,17 +1,16 @@
 'use client'
 
-import { useEffect, useState, useMemo, useRef } from 'react'
-import { useSession } from 'next-auth/react'
+import { Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut } from 'next-auth/react'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
-import { rizeSinavSecenekleri } from '@/lib/validations'
+import { SuperAdminCubugu, useAdminSube, useSubeSinavlari } from '@/components/admin/useAdminSube'
 import type { AdminBasvuru } from '@/lib/admin-basvuru'
 import { BasvuruDetailModal } from '@/components/admin/BasvuruDetailModal'
 
-export default function AdminDashboard() {
-  const { data: session, status } = useSession()
+function AdminDashboard() {
+  const { session, status, isSuper, sube, ekle } = useAdminSube()
   const router = useRouter()
   const [basvurular, setBasvurular] = useState<AdminBasvuru[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -28,22 +27,24 @@ export default function AdminDashboard() {
   const [filterSinav, setFilterSinav] = useState('')
   const [showFilters, setShowFilters] = useState(false)
 
-  const isRize = session?.user?.kurumSube === 'Rize'
+  const sinavlar = useSubeSinavlari(status === 'authenticated', ekle, sube)
+  const sinavKolonu = sinavlar.length > 0 || basvurular.some((b) => !!b.sinavSecimi)
 
-  // Rize: sınava göre başvuru sayıları
+  // Güncel sınavlara göre başvuru sayıları
   const sinavBasvuruSayilari = useMemo(() => {
-    if (!isRize) return []
     const map = new Map<string, number>()
     for (const b of basvurular) {
       const key = b.sinavSecimi?.trim()
       if (!key) continue
       map.set(key, (map.get(key) ?? 0) + 1)
     }
-    return rizeSinavSecenekleri.map((sinav) => ({
-      sinav,
-      count: map.get(sinav) ?? 0,
-    }))
-  }, [basvurular, isRize])
+    return sinavlar
+      .filter((s) => !s.arsivde)
+      .map(({ ad: sinav }) => ({
+        sinav,
+        count: map.get(sinav) ?? 0,
+      }))
+  }, [basvurular, sinavlar])
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -53,9 +54,11 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (status === 'authenticated') {
+      setSelectedIds(new Set())
       fetchBasvurular()
     }
-  }, [status])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, sube])
 
   // Tüm adminlerde aynı "bugün" için Türkiye (İstanbul) tarihi kullan (farklı cihaz/saat dilimi farkını kaldırır)
   const bugunTurkey = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' })
@@ -63,7 +66,7 @@ export default function AdminDashboard() {
   const fetchBasvurular = async () => {
     try {
       setIsLoading(true)
-      const response = await fetch(`/api/admin/basvurular?_t=${Date.now()}`, {
+      const response = await fetch(ekle(`/api/admin/basvurular?_t=${Date.now()}`), {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
       })
@@ -99,9 +102,9 @@ export default function AdminDashboard() {
       if (filterTarihBitis) params.append('tarihBitis', filterTarihBitis)
       if (filterSinif) params.append('sinif', filterSinif)
       if (filterOkul) params.append('okul', filterOkul)
-      if (isRize && filterSinav) params.append('sinav', filterSinav)
+      if (filterSinav) params.append('sinav', filterSinav)
       params.set('_t', String(Date.now()))
-      const response = await fetch(`/api/admin/export?${params.toString()}`, {
+      const response = await fetch(ekle(`/api/admin/export?${params.toString()}`), {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' },
       })
@@ -115,7 +118,7 @@ export default function AdminDashboard() {
       const a = document.createElement('a')
       a.href = url
       const filterSuffix = (filterTarihBaslangic || filterTarihBitis || filterSinif || filterOkul || filterSinav) ? '-filtrelenmis' : ''
-      a.download = `ana-basvurular${filterSuffix}-${new Date().toISOString().split('T')[0]}.xlsx`
+      a.download = `${sube.toLowerCase()}-ana-basvurular${filterSuffix}-${new Date().toISOString().split('T')[0]}.xlsx`
       document.body.appendChild(a)
       a.click()
       window.URL.revokeObjectURL(url)
@@ -219,7 +222,7 @@ export default function AdminDashboard() {
     }
     setIsArchiving(true)
     try {
-      const res = await fetch('/api/admin/basvurular/arsivle', {
+      const res = await fetch(ekle('/api/admin/basvurular/arsivle'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids: Array.from(selectedIds) }),
@@ -261,20 +264,21 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {isSuper && <SuperAdminCubugu sube={sube} />}
       {/* Header */}
       <header className="bg-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-gray-900">
-                Admin Paneli - Karbon Kurs Plus {session?.user?.kurumSube} Şubesi
+                Admin Paneli - Karbon Kurs Plus {sube} Şubesi
               </h1>
               <p className="text-sm text-gray-600">Hoş geldiniz, {session?.user?.name}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-              {isRize && (
+              {(
                 <Link
-                  href="/admin/yedek"
+                  href={ekle('/admin/yedek')}
                   className="bg-slate-600 text-white px-4 py-2 rounded-lg hover:bg-slate-700 transition duration-200 flex items-center space-x-2"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -289,7 +293,7 @@ export default function AdminDashboard() {
                 </Link>
               )}
               <Link
-                href="/admin/arsiv"
+                href={ekle('/admin/arsiv')}
                 className="bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 transition duration-200 flex items-center space-x-2"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -392,8 +396,8 @@ export default function AdminDashboard() {
           </motion.div>
         </div>
 
-        {/* Rize: Sınava göre başvuru sayıları */}
-        {isRize && sinavBasvuruSayilari.length > 0 && (
+        {/* Sınava göre başvuru sayıları */}
+        {sinavKolonu && sinavBasvuruSayilari.length > 0 && (
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-gray-900 mb-3">Sınava Göre Başvuru Sayıları</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -531,8 +535,8 @@ export default function AdminDashboard() {
                   </select>
                 </div>
 
-                {/* Sınav Filtresi (sadece Rize) */}
-                {isRize && (
+                {/* Sınav Filtresi */}
+                {sinavKolonu && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Sınav
@@ -543,7 +547,7 @@ export default function AdminDashboard() {
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
                     >
                       <option value="">Tüm Sınavlar</option>
-                      {rizeSinavSecenekleri.map((sinav) => (
+                      {sinavlar.map(({ ad: sinav }) => (
                         <option key={sinav} value={sinav}>
                           {sinav}
                         </option>
@@ -606,7 +610,7 @@ export default function AdminDashboard() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Okul/Sınıf
                   </th>
-                  {isRize && (
+                  {sinavKolonu && (
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Sınav
                     </th>
@@ -625,7 +629,7 @@ export default function AdminDashboard() {
               <tbody className="bg-white divide-y divide-gray-200">
                 {filteredBasvurular.length === 0 ? (
                   <tr>
-                    <td colSpan={isRize ? 7 : 6} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={sinavKolonu ? 7 : 6} className="px-6 py-12 text-center text-gray-500">
                       {basvurular.length === 0 ? 'Henüz başvuru bulunmamaktadır.' : 'Arama sonucu bulunamadı.'}
                     </td>
                   </tr>
@@ -658,11 +662,16 @@ export default function AdminDashboard() {
                           {basvuru.ogrenciSinifi}
                         </div>
                       </td>
-                      {isRize && (
+                      {sinavKolonu && (
                         <td className="px-6 py-4 max-w-xs">
                           <div className="text-sm text-gray-900 truncate" title={basvuru.sinavSecimi || 'Belirtilmedi'}>
                             {basvuru.sinavSecimi || 'Belirtilmedi'}
                           </div>
+                          {basvuru.oturum && (
+                            <div className="text-xs text-gray-500 truncate" title={basvuru.oturum}>
+                              {basvuru.oturum.split(' · ')[0]} · {basvuru.oturum.split(' · ').pop()}
+                            </div>
+                          )}
                         </td>
                       )}
                       <td className="px-6 py-4 whitespace-nowrap">
@@ -700,3 +709,10 @@ export default function AdminDashboard() {
   )
 }
 
+export default function Sayfa() {
+  return (
+    <Suspense>
+      <AdminDashboard />
+    </Suspense>
+  )
+}

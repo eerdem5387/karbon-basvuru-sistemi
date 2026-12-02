@@ -22,7 +22,7 @@ Bu sistem, Karbon Kurs Plus kurumunun **Rize** ve **Trabzon** şubelerini ayrı 
 ```bash
 ADMIN_EMAIL="rize@karbonkurs.com" \
 ADMIN_NAME="Rize Admin" \
-ADMIN_PASSWORD="RizeAdmin2025!" \
+ADMIN_PASSWORD="<guclu-sifre>" \
 ADMIN_KURUM_SUBE="Rize" \
 npx tsx scripts/create-admin.ts
 ```
@@ -32,7 +32,7 @@ npx tsx scripts/create-admin.ts
 ```bash
 ADMIN_EMAIL="trabzon@karbonkurs.com" \
 ADMIN_NAME="Trabzon Admin" \
-ADMIN_PASSWORD="TrabzonAdmin2025!" \
+ADMIN_PASSWORD="<guclu-sifre>" \
 ADMIN_KURUM_SUBE="Trabzon" \
 npx tsx scripts/create-admin.ts
 ```
@@ -69,10 +69,10 @@ Her şube admini kendi email ve şifresi ile `/admin/login` sayfasından giriş 
 
 ```bash
 # Rize admin
-ADMIN_EMAIL="rize@karbonkurs.com" ADMIN_NAME="Rize Yöneticisi" ADMIN_PASSWORD="Rize2025!" ADMIN_KURUM_SUBE="Rize" npx tsx scripts/create-admin.ts
+ADMIN_EMAIL="rize@karbonkurs.com" ADMIN_NAME="Rize Yöneticisi" ADMIN_PASSWORD="<guclu-sifre>" ADMIN_KURUM_SUBE="Rize" npx tsx scripts/create-admin.ts
 
 # Trabzon admin
-ADMIN_EMAIL="trabzon@karbonkurs.com" ADMIN_NAME="Trabzon Yöneticisi" ADMIN_PASSWORD="Trabzon2025!" ADMIN_KURUM_SUBE="Trabzon" npx tsx scripts/create-admin.ts
+ADMIN_EMAIL="trabzon@karbonkurs.com" ADMIN_NAME="Trabzon Yöneticisi" ADMIN_PASSWORD="<guclu-sifre>" ADMIN_KURUM_SUBE="Trabzon" npx tsx scripts/create-admin.ts
 ```
 
 ### Senaryo 2: Mevcut Admin Güncelleme
@@ -81,7 +81,7 @@ Aynı email ile yeniden admin oluşturursanız, eski admin silinir ve yenisi olu
 
 ```bash
 # Mevcut rize@karbonkurs.com admin'ini güncelle
-ADMIN_EMAIL="rize@karbonkurs.com" ADMIN_NAME="Yeni İsim" ADMIN_PASSWORD="YeniSifre!" ADMIN_KURUM_SUBE="Rize" npx tsx scripts/create-admin.ts
+ADMIN_EMAIL="rize@karbonkurs.com" ADMIN_NAME="Yeni İsim" ADMIN_PASSWORD="<guclu-sifre>" ADMIN_KURUM_SUBE="Rize" npx tsx scripts/create-admin.ts
 ```
 
 ## 📝 Başvuru Formu

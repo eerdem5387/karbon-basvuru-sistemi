@@ -1,8 +1,13 @@
 // Manuel webhook test scripti
-// Kullanım: node test-webhook-manual.js
+// Kullanım: WEBHOOK_URL=... WEBHOOK_SECRET=... node test-webhook-manual.js
 
-const webhookUrl = 'https://okul-yonetim-sistemi.vercel.app/api/webhook/basvuru'
-const webhookSecret = '5MMK5mhIv6O/rAyWiw2ioWNGmN+CtorZM2ij4SjWm2Y='
+const webhookUrl = process.env.WEBHOOK_URL
+const webhookSecret = process.env.WEBHOOK_SECRET
+
+if (!webhookUrl || !webhookSecret) {
+  console.error('WEBHOOK_URL ve WEBHOOK_SECRET ortam değişkenleri gerekli')
+  process.exit(1)
+}
 
 const testPayload = {
   id: 'test-' + Date.now(),

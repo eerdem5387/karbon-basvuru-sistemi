@@ -50,7 +50,7 @@ Vercel Dashboard → Settings → Environment Variables'da şunlar olmalı:
 
 ✅ **DATABASE_URL**
 ```
-postgresql://neondb_owner:npg_B4StFYT1RQnC@ep-dry-bar-ahaqz7h3-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require
+postgresql://neondb_owner:SIFRE@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
 ```
 
 ✅ **NEXTAUTH_URL**

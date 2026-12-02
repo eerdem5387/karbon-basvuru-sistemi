@@ -1,49 +1,63 @@
 import { NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { z } from "zod"
 import { prisma } from "@/lib/prisma"
+import { yetkiliSube } from "@/lib/yetki"
+import { subeWhere } from "@/lib/admin-basvuru-filter"
+
+const alan = z
+  .string()
+  .trim()
+  .max(500)
+  .optional()
+  .nullable()
+  .transform((v) => (v ? v : null))
+
+const bodySchema = z.object({
+  sinavSaati: alan,
+  siraNumarasi: alan,
+  oturum: alan,
+  sinavSalonu: alan,
+  sinavAdresi: alan,
+  sinavTarihi: alan,
+  digerNotlar: z
+    .string()
+    .trim()
+    .max(2000)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+})
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    
-    if (!session || !session.user) {
-      return NextResponse.json(
-        { error: "Yetkisiz erişim" },
-        { status: 401 }
-      )
-    }
+    const y = await yetkiliSube(request)
+    if (!y.ok) return y.yanit
+    const { kurumSube } = y.deger
 
     const { id } = await params
-    const body = await request.json()
-    const { sinavSaati, siraNumarasi, oturum, sinavSalonu, sinavAdresi, sinavTarihi, digerNotlar } = body
 
-    // Başvuruyu güncelle
-    const basvuru = await prisma.basvuru.update({
-      where: { id },
-      data: {
-        sinavSaati: sinavSaati || null,
-        siraNumarasi: siraNumarasi || null,
-        oturum: oturum || null,
-        sinavSalonu: sinavSalonu || null,
-        sinavAdresi: sinavAdresi || null,
-        sinavTarihi: sinavTarihi || null,
-        digerNotlar: digerNotlar || null,
-      },
+    const json = await request.json().catch(() => null)
+    const parsed = bodySchema.safeParse(json)
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 })
+    }
+
+    // Sadece adminin kendi şubesindeki başvuru güncellenebilir
+    const result = await prisma.basvuru.updateMany({
+      where: { AND: [{ id }, subeWhere(kurumSube)] },
+      data: parsed.data,
     })
 
-    return NextResponse.json(
-      { success: true, basvuru },
-      { status: 200 }
-    )
+    if (result.count === 0) {
+      return NextResponse.json({ error: "Başvuru bulunamadı" }, { status: 404 })
+    }
+
+    return NextResponse.json({ success: true }, { status: 200 })
   } catch (error) {
     console.error("Sınav giriş belgesi güncelleme hatası:", error)
-    return NextResponse.json(
-      { error: "Güncelleme başarısız" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Güncelleme başarısız" }, { status: 500 })
   }
 }
-

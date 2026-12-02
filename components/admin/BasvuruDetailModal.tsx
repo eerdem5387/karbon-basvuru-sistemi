@@ -57,10 +57,18 @@ export function BasvuruDetailModal({
                 <p className="text-sm text-gray-600">Kurum Şubesi</p>
                 <p className="font-medium text-indigo-700">{basvuru.kurumSube}</p>
               </div>
-              {basvuru.kurumSube === 'Rize' && basvuru.sinavSecimi && (
+              {basvuru.sinavSecimi && (
                 <div className="col-span-2">
                   <p className="text-sm text-gray-600">Seçilen Sınav</p>
-                  <p className="font-medium text-green-700 bg-green-50 p-2 rounded">{basvuru.sinavSecimi}</p>
+                  <p className="font-medium text-green-700 bg-green-50 p-2 rounded">
+                    {basvuru.sinavSecimi}
+                    {basvuru.sinavGunu && basvuru.sinavGunu !== 'Belirtilmedi' && (
+                      <span className="block text-sm font-normal text-green-800">{basvuru.sinavGunu}</span>
+                    )}
+                    {basvuru.oturum && (
+                      <span className="block text-sm font-normal text-green-800">Oturum: {basvuru.oturum}</span>
+                    )}
+                  </p>
                 </div>
               )}
             </div>
@@ -122,12 +130,34 @@ export function BasvuruDetailModal({
             </div>
           </div>
 
+          {(basvuru.adresIlce || basvuru.adresDetay) && (
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3 pb-2 border-b">Adres Bilgileri</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm text-gray-600">İl / İlçe</p>
+                  <p className="font-medium text-gray-900">
+                    {basvuru.adresIl} / {basvuru.adresIlce}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Mahalle / Köy</p>
+                  <p className="font-medium text-gray-900">{basvuru.adresMahalle || '-'}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-sm text-gray-600">Adres Detayı</p>
+                  <p className="font-medium text-gray-900">{basvuru.adresDetay || '-'}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div>
             <h3 className="text-lg font-semibold text-gray-900 mb-3 pb-2 border-b">İletişim Bilgileri</h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-gray-600">E-posta</p>
-                <p className="font-medium text-gray-900">{basvuru.email}</p>
+                <p className="font-medium text-gray-900">{basvuru.email || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-600">Başvuru Tarihi</p>

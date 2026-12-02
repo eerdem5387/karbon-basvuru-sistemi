@@ -1,27 +1,20 @@
 import { NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
-import { isMissingArsivlendiError } from "@/lib/basvuru-arsiv-db"
+import { yetkiliSube } from "@/lib/yetki"
+import { subeWhere } from "@/lib/admin-basvuru-filter"
 
 const bodySchema = z.object({
-  ids: z.array(z.string().min(1)).min(1, "En az bir başvuru seçmelisiniz"),
+  ids: z.array(z.string().min(1)).min(1, "En az bir başvuru seçmelisiniz").max(5000),
 })
 
 export async function POST(request: Request) {
   try {
-    const session = await auth()
+    const y = await yetkiliSube(request)
+    if (!y.ok) return y.yanit
+    const { kurumSube } = y.deger
 
-    if (!session?.user) {
-      return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 401 })
-    }
-
-    const kurumSube = session.user.kurumSube
-    if (!kurumSube) {
-      return NextResponse.json({ error: "Kurum şubesi bilgisi bulunamadı" }, { status: 500 })
-    }
-
-    const json = await request.json()
+    const json = await request.json().catch(() => null)
     const parsed = bodySchema.safeParse(json)
     if (!parsed.success) {
       return NextResponse.json(
@@ -30,16 +23,9 @@ export async function POST(request: Request) {
       )
     }
 
-    const okulArama = kurumSube === "Rize" ? "RİZE" : "TRABZON"
-
     const result = await prisma.basvuru.updateMany({
       where: {
-        id: { in: parsed.data.ids },
-        arsivlendi: false,
-        OR: [
-          { kurumSube },
-          { okul: { contains: okulArama, mode: "insensitive" } },
-        ],
+        AND: [{ id: { in: parsed.data.ids } }, { arsivlendi: false }, subeWhere(kurumSube)],
       },
       data: { arsivlendi: true },
     })
@@ -51,15 +37,6 @@ export async function POST(request: Request) {
     })
   } catch (error) {
     console.error("Arşivleme hatası:", error)
-    if (isMissingArsivlendiError(error)) {
-      return NextResponse.json(
-        {
-          error:
-            "Veritabanında arşiv sütunu yok. Sunucuda migration çalıştırın: npx prisma migrate deploy",
-        },
-        { status: 503 }
-      )
-    }
     return NextResponse.json({ error: "Arşivleme sırasında bir hata oluştu" }, { status: 500 })
   }
 }

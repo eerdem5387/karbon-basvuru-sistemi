@@ -17,7 +17,7 @@ Vercel Dashboard → **Settings** → **Environment Variables**
 3. Şu değeri yapıştırın:
 
 ```
-postgresql://neondb_owner:npg_fETB6QaL2qtR@ep-solitary-feather-a4irdmyp-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require
+postgresql://neondb_owner:SIFRE@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
 ```
 
 4. **Environment:** Production, Preview, Development (hepsini seçin)
@@ -51,7 +51,7 @@ Redeploy'dan sonra:
 ## 🔍 Kontrol Listesi
 
 - [ ] Vercel'deki `DATABASE_URL` doğru mu?
-- [ ] Connection string'de `ep-solitary-feather-a4irdmyp-pooler` var mı?
+- [ ] Connection string'de `ep-xxx-pooler` var mı?
 - [ ] `?sslmode=require` parametresi var mı?
 - [ ] Tüm environment'larda eklendi mi? (Production, Preview, Development)
 - [ ] Redeploy yapıldı mı?
@@ -63,11 +63,11 @@ Redeploy'dan sonra:
 Neon Dashboard'dan kopyaladığınız connection string:
 
 ```
-postgresql://neondb_owner:npg_fETB6QaL2qtR@ep-solitary-feather-a4irdmyp-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require
+postgresql://neondb_owner:SIFRE@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
 ```
 
 **Önemli:** 
-- Host: `ep-solitary-feather-a4irdmyp-pooler.us-east-1.aws.neon.tech`
+- Host: `ep-xxx-pooler.region.aws.neon.tech`
 - Database: `neondb`
 - SSL Mode: `require`
 
@@ -87,7 +87,7 @@ Local `.env.local` dosyanızı güncelleyip test edin:
 
 ```bash
 # .env.local
-DATABASE_URL="postgresql://neondb_owner:npg_fETB6QaL2qtR@ep-solitary-feather-a4irdmyp-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL="postgresql://neondb_owner:SIFRE@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require"
 ```
 
 Sonra:

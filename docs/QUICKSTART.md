@@ -93,7 +93,7 @@ npm run dev
 
 ## 📚 Daha Fazla Bilgi
 
-- 📖 **Tam dokümantasyon:** [README.md](README.md)
+- 📖 **Tam dokümantasyon:** [README.md](../README.md)
 - 🚀 **Deployment:** [DEPLOYMENT.md](DEPLOYMENT.md)
 - 🔧 **Özellikler:** [FEATURES.md](FEATURES.md)
 - 💻 **Kurulum detayları:** [KURULUM.md](KURULUM.md)

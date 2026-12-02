@@ -1,58 +1,51 @@
+/**
+ * Yönetici oluşturur ya da (aynı e-posta varsa) şifresini/rolünü günceller.
+ *
+ * İlk süper admin:
+ *   ADMIN_EMAIL="..." ADMIN_NAME="..." ADMIN_PASSWORD="..." ADMIN_ROL="SUPER_ADMIN" npx tsx scripts/create-admin.ts
+ *
+ * Şube admini (sonrakileri süper admin panelinden de ekleyebilirsiniz):
+ *   ADMIN_EMAIL="..." ADMIN_NAME="..." ADMIN_PASSWORD="..." ADMIN_KURUM_SUBE="Trabzon" npx tsx scripts/create-admin.ts
+ */
 import { config } from 'dotenv'
-import { prisma } from '../lib/prisma'
 import bcrypt from 'bcryptjs'
+import { prisma } from '../lib/prisma'
 
-// Load .env.local first, then .env
+// Önce .env.local, sonra .env
 config({ path: '.env.local' })
 config()
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL || 'admin@bursluluk.com'
-  const password = process.env.ADMIN_PASSWORD || 'Admin123!@#'
-  const name = process.env.ADMIN_NAME || 'Admin'
-  const kurumSube = process.env.ADMIN_KURUM_SUBE || 'Rize'
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  const password = process.env.ADMIN_PASSWORD
+  const name = process.env.ADMIN_NAME?.trim() || 'Yönetici'
+  const rol = process.env.ADMIN_ROL === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'SUBE_ADMIN'
+  const kurumSube = rol === 'SUPER_ADMIN' ? null : process.env.ADMIN_KURUM_SUBE
 
-  // Validate kurumSube
-  if (kurumSube !== 'Rize' && kurumSube !== 'Trabzon') {
-    console.error('❌ ADMIN_KURUM_SUBE sadece "Rize" veya "Trabzon" olabilir!')
+  if (!email || !password) {
+    console.error('❌ ADMIN_EMAIL ve ADMIN_PASSWORD zorunludur.')
+    process.exit(1)
+  }
+  if (password.length < 8) {
+    console.error('❌ Şifre en az 8 karakter olmalıdır.')
+    process.exit(1)
+  }
+  if (rol === 'SUBE_ADMIN' && kurumSube !== 'Rize' && kurumSube !== 'Trabzon') {
+    console.error('❌ Şube admini için ADMIN_KURUM_SUBE "Rize" veya "Trabzon" olmalıdır (süper admin için ADMIN_ROL="SUPER_ADMIN").')
     process.exit(1)
   }
 
-  // Check if admin already exists
-  const existingAdmin = await prisma.admin.findUnique({
-    where: { email }
-  })
-
-  if (existingAdmin) {
-    console.log('⚠️  Mevcut admin kullanıcısı bulundu, güncelleniyor...')
-    // Delete existing admin
-    await prisma.admin.delete({
-      where: { email }
-    })
-    console.log('✅ Eski admin kullanıcısı silindi')
-  }
-
-  // Hash password
   const hashedPassword = await bcrypt.hash(password, 12)
-
-  // Create admin
-  await prisma.admin.create({
-    data: {
-      email,
-      password: hashedPassword,
-      name,
-      kurumSube,
-    }
+  const admin = await prisma.admin.upsert({
+    where: { email },
+    create: { email, password: hashedPassword, name, rol, kurumSube },
+    update: { password: hashedPassword, name, rol, kurumSube },
   })
 
-  console.log('✅ Admin kullanıcısı başarıyla oluşturuldu!')
-  console.log('📧 Email:', email)
-  console.log('👤 İsim:', name)
-  console.log('🏢 Kurum Şubesi:', kurumSube)
-  console.log('🔑 Şifre:', password)
-  console.log('\n⚠️  Lütfen production ortamında bu şifreyi değiştirin!')
-  console.log('\n📝 İpucu: Başka şube için admin oluşturmak için:')
-  console.log('   ADMIN_EMAIL="trabzon@karbon.com" ADMIN_NAME="Trabzon Admin" ADMIN_KURUM_SUBE="Trabzon" ADMIN_PASSWORD="..." npx tsx scripts/create-admin.ts')
+  console.log('✅ Yönetici kaydedildi')
+  console.log('📧 E-posta:', admin.email)
+  console.log('👤 İsim:', admin.name)
+  console.log('🔐 Yetki:', admin.rol === 'SUPER_ADMIN' ? 'Süper admin' : `${admin.kurumSube} şube admini`)
 }
 
 main()
@@ -63,4 +56,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect()
   })
-

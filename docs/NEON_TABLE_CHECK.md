@@ -53,7 +53,7 @@ Neon panelinde:
 Neon Dashboard → **Connection Details** → Connection string:
 
 ```
-postgresql://neondb_owner:npg_fETB6QaL2qtR@ep-solitary-feather-a4irdmyp-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require
+postgresql://neondb_owner:SIFRE@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
 ```
 
 **Database adı:** `neondb` (connection string'in sonunda)
