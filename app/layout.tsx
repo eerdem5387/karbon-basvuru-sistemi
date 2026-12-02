@@ -10,13 +10,13 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://basvuru.karbonkursplus.com'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://basvuru.karbonkurs.com'),
   title: "Sınav Başvuru Sistemi - Karbon Kurs Plus",
   description: "Karbon Kurs Plus için online sınav başvuru formu",
   openGraph: {
     title: "Sınav Başvuru Sistemi - Karbon Kurs Plus",
     description: "Karbon Kurs Plus için online sınav başvuru formu",
-    url: 'https://basvuru.karbonkursplus.com',
+    url: 'https://basvuru.karbonkurs.com',
     siteName: 'Karbon Kurs Plus Başvuru Sistemi',
     images: [
       {
