@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import { tcKimlikValidator } from '@/lib/validations'
 
+/** API'nin döndürdüğü belge: tarih/saat öğrencinin seçtiği oturumdan gelir */
 interface SinavGirisBelgesi {
   id: string
   ogrenciAdSoyad: string
@@ -12,14 +13,13 @@ interface SinavGirisBelgesi {
   okul: string
   ogrenciSinifi: string
   kurumSube: string
-  sinavSecimi: string | null
-  sinavSaati: string
-  siraNumarasi: string
+  sinavAdi: string
   oturum: string | null
-  sinavSalonu: string | null
-  sinavAdresi: string | null
-  sinavTarihi: string | null
-  digerNotlar: string | null
+  tarih: string
+  saat: string
+  salon: string | null
+  adres: string | null
+  notlar: string | null
 }
 
 type Hata = { tur: 'bulunamadi' | 'hazirlanmadi' | 'genel'; mesaj: string }
@@ -92,7 +92,7 @@ function SorguEkrani({ onBulundu }: { onBulundu: (b: SinavGirisBelgesi) => void 
         })
         return
       }
-      onBulundu(data.basvuru)
+      onBulundu(data.belge)
     } catch {
       setHata({ tur: 'genel', mesaj: 'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyiniz.' })
     } finally {
@@ -112,7 +112,7 @@ function SorguEkrani({ onBulundu }: { onBulundu: (b: SinavGirisBelgesi) => void 
           <span className="bg-gradient-to-r from-brand-200 to-brand-400 bg-clip-text text-transparent">görüntüle</span>
         </h1>
         <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-brand-100/85 sm:text-lg">
-          Öğrencinin TC Kimlik No&apos;sunu gir; sınav tarihi, saati, salonu ve sıra numarasını gör, belgeyi yazdır.
+          Öğrencinin TC Kimlik No&apos;sunu gir; sınav tarihini, saatini ve yerini gör, belgeyi yazdır.
         </p>
       </Hero>
 
@@ -188,7 +188,7 @@ function SorguEkrani({ onBulundu }: { onBulundu: (b: SinavGirisBelgesi) => void 
 
         <ul className="mt-6 grid gap-3 sm:grid-cols-3">
           <BilgiMaddesi ikon={<TakvimIkon className="h-5 w-5" />} baslik="Ne zaman hazır?">
-            Belge, sınav bilgileri şube tarafından girildiğinde görünür.
+            Belge, başvuru tamamlandığı anda sorgulanabilir.
           </BilgiMaddesi>
           <BilgiMaddesi ikon={<YaziciIkon className="h-5 w-5" />} baslik="Yazdır ya da kaydet">
             Belgeyi yazdırabilir veya PDF olarak kaydedebilirsiniz.
@@ -241,7 +241,7 @@ function HataKutusu({ hata }: { hata: Hata }) {
           </p>
           <p className={`mt-0.5 ${bilgi ? 'text-amber-800' : 'text-rose-800'}`}>
             {hata.tur === 'hazirlanmadi'
-              ? 'Başvurunuz alındı. Sınav bilgileri girildiğinde belgenizi buradan görüntüleyebilirsiniz; sınav tarihine yakın tekrar deneyiniz.'
+              ? 'Başvurunuz kayıtlı ancak sınav tarihi ve saati bilgisi eksik. Lütfen başvurduğunuz şubeyle iletişime geçiniz.'
               : hata.mesaj}
           </p>
           {hata.tur === 'bulunamadi' && (
@@ -262,15 +262,15 @@ function HataKutusu({ hata }: { hata: Hata }) {
 function BelgeEkrani({ belge, onYeni }: { belge: SinavGirisBelgesi; onYeni: () => void }) {
   const belgeNo = belge.id.slice(-8).toUpperCase()
   const bugun = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
-  const haritaUrl = belge.sinavAdresi
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(belge.sinavAdresi)}`
+  const haritaUrl = belge.adres
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(belge.adres)}`
     : null
 
   const anaBilgiler: { etiket: string; deger: string; vurgu?: boolean }[] = [
-    ...(belge.sinavTarihi ? [{ etiket: 'Sınav tarihi', deger: belge.sinavTarihi }] : []),
-    { etiket: 'Sınav saati', deger: belge.sinavSaati },
-    ...(belge.sinavSalonu ? [{ etiket: 'Salon', deger: belge.sinavSalonu }] : []),
-    { etiket: 'Sıra no', deger: belge.siraNumarasi, vurgu: true },
+    { etiket: 'Sınav tarihi', deger: belge.tarih },
+    { etiket: 'Sınav saati', deger: belge.saat, vurgu: true },
+    ...(belge.oturum ? [{ etiket: 'Oturum', deger: belge.oturum }] : []),
+    ...(belge.salon ? [{ etiket: 'Salon', deger: belge.salon }] : []),
   ]
 
   return (
@@ -329,9 +329,8 @@ function BelgeEkrani({ belge, onYeni }: { belge: SinavGirisBelgesi; onYeni: () =
               Sınav Giriş Belgesi
             </p>
             <h1 className="relative mt-1 sm:mt-6 text-2xl font-extrabold leading-tight tracking-tight sm:text-[28px]">
-              {belge.sinavSecimi || 'Bursluluk Sınavı'}
+              {belge.sinavAdi}
             </h1>
-            {belge.oturum && <p className="relative mt-1.5 text-sm text-brand-100/90">{belge.oturum}</p>}
           </header>
 
           {/* Ana bilgiler */}
@@ -375,13 +374,13 @@ function BelgeEkrani({ belge, onYeni }: { belge: SinavGirisBelgesi; onYeni: () =
               </dl>
             </section>
 
-            {belge.sinavAdresi && (
+            {belge.adres && (
               <section>
                 <BolumBaslik>Sınav yeri</BolumBaslik>
                 <div className="mt-3 flex items-start gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70">
                   <KonumIkon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-medium leading-relaxed text-slate-900">{belge.sinavAdresi}</p>
+                    <p className="text-[15px] font-medium leading-relaxed text-slate-900">{belge.adres}</p>
                     {haritaUrl && (
                       <a
                         href={haritaUrl}
@@ -397,10 +396,10 @@ function BelgeEkrani({ belge, onYeni }: { belge: SinavGirisBelgesi; onYeni: () =
               </section>
             )}
 
-            {belge.digerNotlar && (
+            {belge.notlar && (
               <section>
                 <BolumBaslik>Notlar</BolumBaslik>
-                <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{belge.digerNotlar}</p>
+                <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-slate-700">{belge.notlar}</p>
               </section>
             )}
 

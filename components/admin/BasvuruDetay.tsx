@@ -5,10 +5,8 @@ import { motion } from 'framer-motion'
 import type { AdminBasvuru } from '@/lib/admin-basvuru'
 import { Ikon, Yukleniyor, basHarfler, telefonGoster, usePanel, type IkonAdi } from '@/components/admin/ui'
 
-type BelgeAlanlari = Pick<
-  AdminBasvuru,
-  'sinavTarihi' | 'sinavSaati' | 'siraNumarasi' | 'oturum' | 'sinavSalonu' | 'sinavAdresi' | 'digerNotlar'
->
+/** Belgenin tarih/saat/oturumu başvurudaki oturumdan gelir; admin yalnızca bu ek bilgileri girer */
+type BelgeAlanlari = Pick<AdminBasvuru, 'sinavSalonu' | 'sinavAdresi' | 'digerNotlar'>
 
 /**
  * Sağdan açılan başvuru detay paneli.
@@ -77,7 +75,7 @@ export function BasvuruDetay({
   }
 
   const tarih = new Date(b.createdAt)
-  const belgeVar = !!(b.sinavTarihi || b.sinavSaati || b.siraNumarasi || b.sinavSalonu || b.sinavAdresi)
+  const ekBilgiVar = !!(b.sinavSalonu || b.sinavAdresi || b.digerNotlar)
 
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal aria-labelledby="detay-baslik">
@@ -218,7 +216,7 @@ export function BasvuruDetay({
                 sag={
                   !belgeDuzenleniyor && (
                     <button type="button" onClick={() => setBelgeDuzenleniyor(true)} className="btn-hayalet h-8 text-brand-700">
-                      {belgeVar ? 'Düzenle' : 'Bilgileri gir'}
+                      {ekBilgiVar ? 'Düzenle' : 'Ek bilgi ekle'}
                     </button>
                   )
                 }
@@ -234,20 +232,30 @@ export function BasvuruDetay({
                       bildir('Sınav giriş belgesi bilgileri kaydedildi')
                     }}
                   />
-                ) : belgeVar ? (
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                    <Alan etiket="Sınav tarihi" deger={b.sinavTarihi} />
-                    <Alan etiket="Sınav saati" deger={b.sinavSaati} />
-                    <Alan etiket="Sıra numarası" deger={b.siraNumarasi} />
-                    <Alan etiket="Salon" deger={b.sinavSalonu} />
-                    <Alan etiket="Oturum" deger={b.oturum} genis />
-                    <Alan etiket="Adres" deger={b.sinavAdresi} genis />
-                    {b.digerNotlar && <Alan etiket="Notlar" deger={b.digerNotlar} genis />}
-                  </dl>
                 ) : (
-                  <p className="text-sm text-slate-500">
-                    Henüz girilmedi. Öğrenci giriş belgesini sorguladığında bu bilgiler gösterilir.
-                  </p>
+                  <div className="space-y-3 text-sm">
+                    {b.sinavId || b.oturum || b.sinavTarihi ? (
+                      <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-emerald-900 ring-1 ring-emerald-200">
+                        <Ikon ad="bilgi" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        <span>
+                          Belge hazır. Tarih, saat ve oturum öğrencinin başvuruda seçtiği oturumdan alınır; adres
+                          boşsa sınavın yeri gösterilir.
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
+                        <Ikon ad="bilgi" className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                        <span>Bu başvuru bir sınava bağlı değil; giriş belgesi oluşturulamaz.</span>
+                      </p>
+                    )}
+                    {ekBilgiVar && (
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                        <Alan etiket="Salon" deger={b.sinavSalonu} />
+                        <Alan etiket="Adres" deger={b.sinavAdresi} genis />
+                        {b.digerNotlar && <Alan etiket="Notlar" deger={b.digerNotlar} genis />}
+                      </dl>
+                    )}
+                  </div>
                 )}
               </Bolum>
 
@@ -385,10 +393,6 @@ function BelgeFormu({
   const { bildir } = usePanel()
   const [kaydediliyor, setKaydediliyor] = useState(false)
   const [v, setV] = useState<Record<keyof BelgeAlanlari, string>>({
-    sinavTarihi: basvuru.sinavTarihi || '',
-    sinavSaati: basvuru.sinavSaati || '',
-    siraNumarasi: basvuru.siraNumarasi || '',
-    oturum: basvuru.oturum || '',
     sinavSalonu: basvuru.sinavSalonu || '',
     sinavAdresi: basvuru.sinavAdresi || '',
     digerNotlar: basvuru.digerNotlar || '',
@@ -406,10 +410,6 @@ function BelgeFormu({
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'Kayıt başarısız')
       const bosIseNull = (s: string) => s.trim() || null
       onKaydet({
-        sinavTarihi: bosIseNull(v.sinavTarihi),
-        sinavSaati: bosIseNull(v.sinavSaati),
-        siraNumarasi: bosIseNull(v.siraNumarasi),
-        oturum: bosIseNull(v.oturum),
         sinavSalonu: bosIseNull(v.sinavSalonu),
         sinavAdresi: bosIseNull(v.sinavAdresi),
         digerNotlar: bosIseNull(v.digerNotlar),
@@ -430,12 +430,11 @@ function BelgeFormu({
 
   return (
     <form onSubmit={kaydet} className="grid grid-cols-2 gap-3">
-      {girdi('sinavTarihi', 'Sınav tarihi', 'Örn. 7 Şubat 2027')}
-      {girdi('sinavSaati', 'Sınav saati', 'Örn. 10:00')}
-      {girdi('siraNumarasi', 'Sıra numarası', 'Örn. 15')}
-      {girdi('sinavSalonu', 'Salon', 'Örn. Salon A')}
-      {girdi('oturum', 'Oturum', 'Örn. 1. Oturum', true)}
-      {girdi('sinavAdresi', 'Sınav adresi', 'Sınavın yapılacağı adres', true)}
+      <p className="col-span-2 text-xs text-slate-500">
+        Hepsi isteğe bağlıdır. Tarih ve saat oturumdan otomatik gelir.
+      </p>
+      {girdi('sinavSalonu', 'Salon', 'Örn. Salon A', true)}
+      {girdi('sinavAdresi', 'Sınav adresi', 'Boşsa sınavın yeri gösterilir', true)}
       <label className="col-span-2 block">
         <span className="mb-1 block text-xs font-semibold text-slate-600">Notlar</span>
         <textarea

@@ -12,13 +12,13 @@ const alan = z
   .nullable()
   .transform((v) => (v ? v : null))
 
+/**
+ * Belgenin tarih/saat/oturum bilgisi öğrencinin seçtiği oturumdan otomatik gelir.
+ * Admin yalnızca isteğe bağlı ek bilgileri (salon, farklı adres, notlar) girer.
+ */
 const bodySchema = z.object({
-  sinavSaati: alan,
-  siraNumarasi: alan,
-  oturum: alan,
   sinavSalonu: alan,
   sinavAdresi: alan,
-  sinavTarihi: alan,
   digerNotlar: z
     .string()
     .trim()
