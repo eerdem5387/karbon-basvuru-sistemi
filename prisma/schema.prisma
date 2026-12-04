@@ -65,9 +65,11 @@ model Sinav {
   id         String    @id @default(cuid())
   kurumSube  String
   ad         String
-  /// Sınav günü (saat bilgisi `saat` alanında tutulur)
+  /// Sıralama için ilk oturumun günü ve saati (oturum yoksa sınavın kendi günü/saati)
   tarih      DateTime  @db.Date
   saat       String
+  /// Formda ve ana sayfada gösterilen genel tarih, örn. "8-9-10 Ocak 2027" (boşsa `tarih` gösterilir)
+  tarihMetni String    @default("")
   yer        String    @default("")
   /// Başvurabilecek sınıflar; boşsa şubenin tüm sınıfları başvurabilir
   siniflar   String[]  @default([])
@@ -115,12 +117,13 @@ model Oturum {
   ad         String
   tarih      DateTime  @db.Date
   saat       String
+  /// Bu oturuma başvurabilecek sınıflar; boşsa sınavın tüm sınıfları
+  siniflar   String[]  @default([])
   /// Formda seçilebilir mi
   aktif      Boolean   @default(true)
   basvurular Basvuru[]
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  @@unique([sinavId, tarih, saat])
   @@index([sinavId])
 }

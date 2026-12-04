@@ -5,6 +5,7 @@ export type YonetimOturum = {
   ad: string
   tarih: string
   saat: string
+  siniflar: string[]
   aktif: boolean
   basvuruSayisi: number
 }
@@ -16,6 +17,7 @@ export type YonetimSinav = {
   tarih: string
   saat: string
   yer: string
+  tarihMetni: string
   siniflar: string[]
   aktif: boolean
   arsivde: boolean
@@ -40,6 +42,7 @@ export function oturumJson(o: OturumSayili): YonetimOturum {
     ad: o.ad,
     tarih: o.tarih.toISOString().slice(0, 10),
     saat: o.saat,
+    siniflar: o.siniflar,
     aktif: o.aktif,
     basvuruSayisi: o._count.basvurular,
   }
@@ -53,6 +56,7 @@ export function sinavJson(s: Sinav & { _count: { basvurular: number }; oturumlar
     tarih: s.tarih.toISOString().slice(0, 10),
     saat: s.saat,
     yer: s.yer,
+    tarihMetni: s.tarihMetni,
     siniflar: s.siniflar,
     aktif: s.aktif,
     arsivde: s.arsivde,

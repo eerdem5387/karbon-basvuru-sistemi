@@ -230,7 +230,14 @@ function SubeKarti({ durum }: { durum: SubeDurum | { kod: string; hata: true } }
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-900">{s.ad}</p>
                       <p className="mt-0.5 text-sm text-slate-600">
-                        {t.haftaGunu} · <span className="font-semibold tabular-nums">{s.saat}</span>
+                        {s.tarihMetni ? (
+                          <span className="font-semibold">{s.tarihMetni}</span>
+                        ) : (
+                          <>
+                            {t.haftaGunu} · <span className="font-semibold tabular-nums">{s.saat}</span>
+                          </>
+                        )}
+                        {s.oturumlar.length > 1 && <span> · {s.oturumlar.length} oturum</span>}
                         {s.yer && <span className="text-slate-500"> · {s.yer}</span>}
                       </p>
                     </div>

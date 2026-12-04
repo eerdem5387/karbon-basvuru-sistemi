@@ -2,7 +2,8 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { superAdmin } from "@/lib/yetki"
 import { subeVerisiAdIle } from "@/lib/subeler"
-import { gunToDate, sinavGuncelleSemasi, zodHata } from "@/lib/yonetim"
+import { benzersizIhlali, gunToDate, sinavGuncelleSemasi, zodHata } from "@/lib/yonetim"
+import { oturumlariEsitle, SinavHatasi, sinavTarihiniTazele, siniflariDogrula } from "@/lib/sinav-oturum"
 import { sinavInclude, sinavJson } from "@/lib/yonetim-sinav"
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -14,18 +15,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
   const parsed = sinavGuncelleSemasi.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: zodHata(parsed.error) }, { status: 400 })
-  const v = parsed.data
+  const { oturumlar, ...v } = parsed.data
 
-  const mevcut = await prisma.sinav.findUnique({ where: { id } })
+  const mevcut = await prisma.sinav.findUnique({ where: { id }, include: { oturumlar: true } })
   if (!mevcut) return NextResponse.json({ error: "Sınav bulunamadı" }, { status: 404 })
-
-  if (v.siniflar) {
-    const sube = subeVerisiAdIle(mevcut.kurumSube)
-    const gecersiz = v.siniflar.filter((s) => !sube?.siniflar.includes(s))
-    if (gecersiz.length) {
-      return NextResponse.json({ error: `Geçersiz sınıf: ${gecersiz.join(", ")}` }, { status: 400 })
-    }
-  }
 
   const data = {
     ...v,
@@ -38,22 +31,29 @@ export async function PATCH(request: Request, { params }: Ctx) {
   }
 
   try {
+    if (v.siniflar || oturumlar) {
+      const sube = subeVerisiAdIle(mevcut.kurumSube)!
+      const oturumSiniflari = oturumlar ?? mevcut.oturumlar.map((o) => ({ ad: o.ad, siniflar: o.siniflar }))
+      siniflariDogrula(sube.siniflar, v.siniflar ?? mevcut.siniflar, oturumSiniflari)
+    }
+
     const sinav = await prisma.$transaction(async (tx) => {
-      const s = await tx.sinav.update({
-        where: { id },
-        data,
-        include: sinavInclude,
-      })
+      await tx.sinav.update({ where: { id }, data })
+      if (oturumlar) {
+        await oturumlariEsitle(tx, id, oturumlar)
+        await sinavTarihiniTazele(tx, id)
+      }
       // Admin filtreleri sınav adına göre çalıştığı için başvurulardaki ad da güncellenir
       if (v.ad && v.ad !== mevcut.ad) {
         await tx.basvuru.updateMany({ where: { sinavId: id }, data: { sinavSecimi: v.ad } })
       }
-      return s
+      return tx.sinav.findUniqueOrThrow({ where: { id }, include: sinavInclude })
     })
-    console.log(`[Yönetim] ${y.deger.email}: "${mevcut.ad}" (${mevcut.kurumSube}) güncellendi`, v)
+    console.log(`[Yönetim] ${y.deger.email}: "${mevcut.ad}" (${mevcut.kurumSube}) güncellendi`)
     return NextResponse.json(sinavJson(sinav))
   } catch (e) {
-    if (e && typeof e === "object" && "code" in e && e.code === "P2002") {
+    if (e instanceof SinavHatasi) return NextResponse.json({ error: e.message }, { status: e.status })
+    if (benzersizIhlali(e)) {
       return NextResponse.json({ error: "Bu şubede aynı adda bir sınav zaten var" }, { status: 409 })
     }
     throw e

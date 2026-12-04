@@ -47,6 +47,8 @@ export type FormOturum = {
   /** YYYY-MM-DD */
   tarih: string
   saat: string
+  /** Bu oturuma başvurabilecek sınıflar; boşsa sınavın tüm sınıfları */
+  siniflar: string[]
 }
 
 /** Formda veliye gösterilen sınav (veritabanından) */
@@ -57,6 +59,8 @@ export type FormSinav = {
   tarih: string
   saat: string
   yer: string
+  /** Genel tarih metni, örn. "8-9-10 Ocak 2027" (boşsa tarih + saat gösterilir) */
+  tarihMetni: string
   siniflar: string[]
   /** Aktif oturumlar (tarih, saate göre). Boşsa oturum seçilmez. */
   oturumlar: FormOturum[]
@@ -74,8 +78,22 @@ export function tarihEtiketi(isoGun: string): string {
   })
 }
 
-export function sinavSinifaUygun(sinav: Pick<FormSinav, "siniflar">, sinif: string): boolean {
-  return sinav.siniflar.length === 0 || sinav.siniflar.includes(sinif)
+export function oturumSinifaUygun(oturum: Pick<FormOturum, "siniflar">, sinif: string): boolean {
+  return oturum.siniflar.length === 0 || oturum.siniflar.includes(sinif)
+}
+
+/** Sınıfın bu sınavın girebileceği oturumları (sınavın oturumu yoksa boş) */
+export function sinifOturumlari(sinav: Pick<FormSinav, "oturumlar">, sinif: string): FormOturum[] {
+  return sinav.oturumlar.filter((o) => oturumSinifaUygun(o, sinif))
+}
+
+/**
+ * Sınıf bu sınava başvurabilir mi: sınavın sınıf listesine uymalı; sınavın oturumu varsa
+ * en az bir oturumu o sınıfa açık olmalı.
+ */
+export function sinavSinifaUygun(sinav: Pick<FormSinav, "siniflar" | "oturumlar">, sinif: string): boolean {
+  if (sinav.siniflar.length > 0 && !sinav.siniflar.includes(sinif)) return false
+  return sinav.oturumlar.length === 0 || sinifOturumlari(sinav, sinif).length > 0
 }
 
 /** "1. Oturum · 9 Ocak 2027 Cumartesi · 09:30" */

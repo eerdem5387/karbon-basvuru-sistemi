@@ -48,4 +48,27 @@ html {
   .field-invalid {
     @apply border-rose-400 bg-rose-50/40 hover:border-rose-500 focus:border-rose-500 focus:ring-rose-500/15;
   }
+  /* Yönetim paneli düğmeleri */
+  .btn-birincil {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition outline-none;
+    @apply hover:bg-brand-700 focus-visible:ring-4 focus-visible:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ikincil {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition outline-none;
+    @apply hover:border-slate-400 hover:bg-slate-50 focus-visible:ring-4 focus-visible:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-hayalet {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-slate-600 transition outline-none;
+    @apply hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-4 focus-visible:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .panel-girdi {
+    @apply block h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400;
+    @apply hover:border-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15;
+  }
+  select.panel-girdi {
+    @apply appearance-none bg-no-repeat pr-9;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2394a3b8'%3e%3cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3e%3c/svg%3e");
+    background-position: right 0.6rem center;
+    background-size: 1.1rem;
+  }
 }

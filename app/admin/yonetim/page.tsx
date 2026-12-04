@@ -1,11 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { signOut, useSession } from 'next-auth/react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useSession } from 'next-auth/react'
 import { SUBE_ADLARI, tarihEtiketi } from '@/lib/subeler/tanim'
+import { AdminShell } from '@/components/admin/AdminShell'
+import { Ikon, usePanel } from '@/components/admin/ui'
 import type { YonetimOturum, YonetimSinav } from '@/lib/yonetim-sinav'
 
 type SubeOzet = {
@@ -41,9 +41,22 @@ async function istek<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
-export default function YonetimSayfasi() {
+export default function Sayfa() {
+  return (
+    <Suspense>
+      <AdminShell
+        baslik="Sınav ve form yönetimi"
+        aciklama="Başvuru formlarını açıp kapatın; sınavları, oturumları ve yöneticileri yönetin"
+        yalnizSuper
+      >
+        <YonetimSayfasi />
+      </AdminShell>
+    </Suspense>
+  )
+}
+
+function YonetimSayfasi() {
   const { data: session, status } = useSession()
-  const router = useRouter()
   const isSuper = session?.user?.rol === 'SUPER_ADMIN'
 
   const [sekme, setSekme] = useState<Sekme>('formlar')
@@ -51,13 +64,14 @@ export default function YonetimSayfasi() {
   const [sinavlar, setSinavlar] = useState<YonetimSinav[]>([])
   const [yoneticiler, setYoneticiler] = useState<Yonetici[]>([])
   const [yukleniyor, setYukleniyor] = useState(true)
-  const [bildirim, setBildirim] = useState<{ tur: 'ok' | 'hata'; metin: string } | null>(null)
   const [mesgul, setMesgul] = useState<string | null>(null)
+  const [sifreModal, setSifreModal] = useState<Yonetici | null>(null)
+  const { bildir: toast, onayla } = usePanel()
 
-  const bildir = useCallback((tur: 'ok' | 'hata', metin: string) => {
-    setBildirim({ tur, metin })
-    window.setTimeout(() => setBildirim((b) => (b?.metin === metin ? null : b)), 3500)
-  }, [])
+  const bildir = useCallback(
+    (tur: 'ok' | 'hata', metin: string) => toast(metin, tur === 'ok' ? 'basari' : 'hata'),
+    [toast]
+  )
 
   const yenile = useCallback(async () => {
     try {
@@ -77,10 +91,8 @@ export default function YonetimSayfasi() {
   }, [bildir])
 
   useEffect(() => {
-    if (status === 'unauthenticated') router.push('/admin/login')
-    else if (status === 'authenticated' && !isSuper) router.push('/admin/dashboard')
-    else if (status === 'authenticated') yenile()
-  }, [status, isSuper, router, yenile])
+    if (status === 'authenticated' && isSuper) yenile()
+  }, [status, isSuper, yenile])
 
   // --- İşlemler --------------------------------------------------------------
   const formDegistir = async (s: SubeOzet) => {
@@ -113,7 +125,13 @@ export default function YonetimSayfasi() {
   }
 
   const sinavSil = async (s: YonetimSinav) => {
-    if (!window.confirm(`"${s.ad}" (${s.kurumSube}) sınavı silinsin mi? Bu işlem geri alınamaz.`)) return
+    const ok = await onayla({
+      baslik: 'Sınav silinsin mi?',
+      mesaj: `"${s.ad}" (${s.kurumSube}) sınavı ve oturumları kalıcı olarak silinecek. Bu işlem geri alınamaz.`,
+      onayEtiketi: 'Sınavı sil',
+      tehlikeli: true,
+    })
+    if (!ok) return
     setMesgul(`sinav-${s.id}`)
     try {
       await istek(`/api/yonetim/sinavlar/${s.id}`, { method: 'DELETE' })
@@ -140,7 +158,13 @@ export default function YonetimSayfasi() {
   }
 
   const oturumSil = async (o: YonetimOturum) => {
-    if (!window.confirm(`"${o.ad}" (${tarihEtiketi(o.tarih)} ${o.saat}) oturumu silinsin mi?`)) return
+    const ok = await onayla({
+      baslik: 'Oturum silinsin mi?',
+      mesaj: `"${o.ad}" (${tarihEtiketi(o.tarih)} ${o.saat}) oturumu silinecek.`,
+      onayEtiketi: 'Oturumu sil',
+      tehlikeli: true,
+    })
+    if (!ok) return
     setMesgul(`oturum-${o.id}`)
     try {
       await istek(`/api/yonetim/oturumlar/${o.id}`, { method: 'DELETE' })
@@ -154,7 +178,13 @@ export default function YonetimSayfasi() {
   }
 
   const yoneticiSil = async (y: Yonetici) => {
-    if (!window.confirm(`${y.name} (${y.email}) yöneticisi silinsin mi?`)) return
+    const ok = await onayla({
+      baslik: 'Yönetici silinsin mi?',
+      mesaj: `${y.name} (${y.email}) artık panele giriş yapamayacak.`,
+      onayEtiketi: 'Yöneticiyi sil',
+      tehlikeli: true,
+    })
+    if (!ok) return
     try {
       await istek(`/api/yonetim/adminler/${y.id}`, { method: 'DELETE' })
       bildir('ok', 'Yönetici silindi')
@@ -164,22 +194,10 @@ export default function YonetimSayfasi() {
     }
   }
 
-  const sifreSifirla = async (y: Yonetici) => {
-    const sifre = window.prompt(`${y.email} için yeni şifre (en az 8 karakter):`)
-    if (!sifre) return
-    try {
-      await istek(`/api/yonetim/adminler/${y.id}`, { method: 'PATCH', body: JSON.stringify({ password: sifre }) })
-      bildir('ok', 'Şifre güncellendi')
-    } catch (e) {
-      bildir('hata', e instanceof Error ? e.message : 'Şifre güncellenemedi')
-    }
-  }
+  const sifreSifirla = (y: Yonetici) => setSifreModal(y)
 
   // --- Modallar ----------------------------------------------------------------
   const [sinavModal, setSinavModal] = useState<{ mod: 'yeni'; sube: string } | { mod: 'duzenle'; sinav: YonetimSinav } | null>(null)
-  const [oturumModal, setOturumModal] = useState<
-    { mod: 'yeni'; sinav: YonetimSinav } | { mod: 'duzenle'; sinav: YonetimSinav; oturum: YonetimOturum } | null
-  >(null)
   const [yoneticiModal, setYoneticiModal] = useState(false)
   const [sinavSubeFiltre, setSinavSubeFiltre] = useState<string>('Tümü')
 
@@ -190,44 +208,16 @@ export default function YonetimSayfasi() {
 
   if (status !== 'authenticated' || !isSuper || yukleniyor) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="h-12 w-12 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
+      <div className="flex justify-center py-24">
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="" className="h-10 w-10 rounded-full" />
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">Süper Admin Paneli</h1>
-              <p className="text-sm text-slate-500">Hoş geldiniz, {session?.user?.name}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {SUBE_ADLARI.map((s) => (
-              <Link
-                key={s}
-                href={`/admin/dashboard?sube=${s}`}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                {s} başvuruları
-              </Link>
-            ))}
-            <button
-              type="button"
-              onClick={() => signOut({ redirect: true, callbackUrl: '/admin/login' })}
-              className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              Çıkış
-            </button>
-          </div>
-        </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6" aria-label="Yönetim sekmeleri">
+    <div>
+      <div className="mb-6 border-b border-slate-200">
+        <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Yönetim sekmeleri">
           {(
             [
               ['formlar', 'Başvuru formları'],
@@ -239,7 +229,7 @@ export default function YonetimSayfasi() {
               key={id}
               type="button"
               onClick={() => setSekme(id)}
-              className={`-mb-px border-b-2 px-4 py-3 text-sm font-semibold transition ${
+              className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
                 sekme === id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -247,9 +237,9 @@ export default function YonetimSayfasi() {
             </button>
           ))}
         </nav>
-      </header>
+      </div>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div>
         {/* ---------------- FORMLAR ---------------- */}
         {sekme === 'formlar' && (
           <div className="grid gap-5 md:grid-cols-2">
@@ -324,6 +314,12 @@ export default function YonetimSayfasi() {
                   >
                     Formu görüntüle ↗
                   </Link>
+                  <Link
+                    href={`/admin/dashboard?sube=${s.kurumSube}`}
+                    className="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Başvuruları gör
+                  </Link>
                 </div>
               </section>
             ))}
@@ -386,7 +382,14 @@ export default function YonetimSayfasi() {
                           <h3 className="font-semibold text-slate-900">{s.ad}</h3>
                         </div>
                         <p className="mt-1 text-sm text-slate-600">
-                          {tarihEtiketi(s.tarih)} · <span className="font-semibold">{s.saat}</span>
+                          {s.tarihMetni ? (
+                            <span className="font-semibold">{s.tarihMetni}</span>
+                          ) : (
+                            <>
+                              {tarihEtiketi(s.tarih)} · <span className="font-semibold">{s.saat}</span>
+                            </>
+                          )}
+                          {s.oturumlar.length > 0 && <span> · {s.oturumlar.length} oturum</span>}
                           {s.yer && <span className="text-slate-500"> · {s.yer}</span>}
                         </p>
                         <p className="mt-1 text-xs text-slate-500">
@@ -448,8 +451,7 @@ export default function YonetimSayfasi() {
                     <OturumListesi
                       sinav={s}
                       mesgul={mesgul}
-                      onEkle={() => setOturumModal({ mod: 'yeni', sinav: s })}
-                      onDuzenle={(o) => setOturumModal({ mod: 'duzenle', sinav: s, oturum: o })}
+                      onDuzenle={() => setSinavModal({ mod: 'duzenle', sinav: s })}
                       onAktif={(o) =>
                         oturumGuncelle(o, { aktif: !o.aktif }, `"${o.ad}" ${!o.aktif ? 'formda açıldı' : 'formda kapatıldı'}`)
                       }
@@ -530,23 +532,7 @@ export default function YonetimSayfasi() {
             </div>
           </div>
         )}
-      </main>
-
-      <AnimatePresence>
-        {bildirim && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            role="status"
-            className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg ${
-              bildirim.tur === 'ok' ? 'bg-slate-900' : 'bg-rose-600'
-            }`}
-          >
-            {bildirim.metin}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
 
       {sinavModal && (
         <SinavModal
@@ -560,17 +546,6 @@ export default function YonetimSayfasi() {
           }}
         />
       )}
-      {oturumModal && (
-        <OturumModal
-          baslangic={oturumModal}
-          onKapat={() => setOturumModal(null)}
-          onKaydedildi={async (mesaj) => {
-            setOturumModal(null)
-            bildir('ok', mesaj)
-            await yenile()
-          }}
-        />
-      )}
       {yoneticiModal && (
         <YoneticiModal
           onKapat={() => setYoneticiModal(false)}
@@ -578,6 +553,16 @@ export default function YonetimSayfasi() {
             setYoneticiModal(false)
             bildir('ok', 'Yönetici oluşturuldu')
             await yenile()
+          }}
+        />
+      )}
+      {sifreModal && (
+        <SifreModal
+          yonetici={sifreModal}
+          onKapat={() => setSifreModal(null)}
+          onKaydedildi={() => {
+            setSifreModal(null)
+            bildir('ok', 'Şifre güncellendi')
           }}
         />
       )}
@@ -625,7 +610,17 @@ function Anahtar({
   )
 }
 
-function Modal({ baslik, onKapat, children }: { baslik: string; onKapat: () => void; children: React.ReactNode }) {
+function Modal({
+  baslik,
+  onKapat,
+  genis,
+  children,
+}: {
+  baslik: string
+  onKapat: () => void
+  genis?: boolean
+  children: React.ReactNode
+}) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onKapat()
     document.addEventListener('keydown', k)
@@ -638,7 +633,7 @@ function Modal({ baslik, onKapat, children }: { baslik: string; onKapat: () => v
         aria-modal="true"
         aria-label={baslik}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-6 shadow-2xl sm:rounded-2xl"
+        className={`max-h-[92dvh] w-full ${genis ? 'max-w-3xl' : 'max-w-lg'} overflow-y-auto rounded-t-2xl bg-white p-6 shadow-2xl sm:rounded-2xl`}
       >
         <h2 className="text-lg font-bold text-slate-900">{baslik}</h2>
         <div className="mt-5">{children}</div>
@@ -650,6 +645,55 @@ function Modal({ baslik, onKapat, children }: { baslik: string; onKapat: () => v
 const girdi =
   'block w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px] text-slate-900 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15'
 const etiketCls = 'mb-1 block text-sm font-semibold text-slate-700'
+
+type OturumTaslak = {
+  /** Mevcut oturumun id'si; yeni satırda yok */
+  id?: string
+  /** React anahtarı */
+  anahtar: string
+  ad: string
+  tarih: string
+  saat: string
+  siniflar: string[]
+  aktif: boolean
+  basvuruSayisi: number
+}
+
+let taslakSayac = 0
+const yeniAnahtar = () => `yeni-${++taslakSayac}`
+
+function SinifSecici({
+  secenekler,
+  secili,
+  onChange,
+  kucuk,
+}: {
+  secenekler: readonly string[]
+  secili: string[]
+  onChange: (l: string[]) => void
+  kucuk?: boolean
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {secenekler.map((s) => {
+        const acik = secili.includes(s)
+        return (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={acik}
+            onClick={() => onChange(acik ? secili.filter((x) => x !== s) : [...secili, s])}
+            className={`rounded-lg border font-medium transition ${kucuk ? 'px-2 py-1 text-xs' : 'px-2.5 py-1.5 text-sm'} ${
+              acik ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+            }`}
+          >
+            {s}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 function SinavModal({
   baslangic,
@@ -665,22 +709,83 @@ function SinavModal({
   const duzenle = baslangic.mod === 'duzenle' ? baslangic.sinav : null
   const [kurumSube, setKurumSube] = useState(duzenle?.kurumSube ?? (baslangic.mod === 'yeni' ? baslangic.sube : 'Rize'))
   const [ad, setAd] = useState(duzenle?.ad ?? 'Bursluluk Sınavı')
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? '')
-  const [saat, setSaat] = useState(duzenle?.saat ?? '10:00')
+  const [tarihMetni, setTarihMetni] = useState(duzenle?.tarihMetni ?? '')
   const [yer, setYer] = useState(duzenle?.yer ?? '')
   const [siniflar, setSiniflar] = useState<string[]>(duzenle?.siniflar ?? [])
   const [aktif, setAktif] = useState(duzenle?.aktif ?? true)
+  const [oturumlar, setOturumlar] = useState<OturumTaslak[]>(() =>
+    duzenle && duzenle.oturumlar.length > 0
+      ? duzenle.oturumlar.map((o) => ({ ...o, anahtar: o.id }))
+      : [
+          {
+            anahtar: yeniAnahtar(),
+            ad: '1. Oturum',
+            // Oturumu olmayan eski sınav düzenlenirken kendi günü/saati ilk oturum olarak gelir
+            tarih: duzenle?.tarih ?? '',
+            saat: duzenle?.saat ?? '10:00',
+            siniflar: [],
+            aktif: true,
+            basvuruSayisi: 0,
+          },
+        ]
+  )
   const [hata, setHata] = useState<string | null>(null)
   const [kaydediliyor, setKaydediliyor] = useState(false)
 
   const subeSiniflari = subeler.find((s) => s.kurumSube === kurumSube)?.siniflar ?? []
+  /** Oturumlarda seçilebilecek sınıflar: sınavın sınıfları, sınavda seçim yoksa şubenin tüm sınıfları */
+  const oturumSinifSecenekleri = siniflar.length ? subeSiniflari.filter((s) => siniflar.includes(s)) : subeSiniflari
+
+  const sinavSiniflariniDegistir = (l: string[]) => {
+    setSiniflar(l)
+    // Sınavdan çıkarılan sınıflar oturumlardan da çıkar
+    if (l.length) setOturumlar((os) => os.map((o) => ({ ...o, siniflar: o.siniflar.filter((s) => l.includes(s)) })))
+  }
+
+  const oturumGuncelle = (anahtar: string, d: Partial<OturumTaslak>) =>
+    setOturumlar((os) => os.map((o) => (o.anahtar === anahtar ? { ...o, ...d } : o)))
+
+  const oturumEkle = () =>
+    setOturumlar((os) => {
+      const son = os[os.length - 1]
+      return [
+        ...os,
+        {
+          anahtar: yeniAnahtar(),
+          ad: `${os.length + 1}. Oturum`,
+          tarih: son?.tarih ?? '',
+          saat: '',
+          siniflar: [],
+          aktif: true,
+          basvuruSayisi: 0,
+        },
+      ]
+    })
 
   const kaydet = async (e: React.FormEvent) => {
     e.preventDefault()
     setHata(null)
+    if (oturumlar.length === 0) {
+      setHata('En az bir oturum ekleyiniz')
+      return
+    }
     setKaydediliyor(true)
     try {
-      const govde = { ad, tarih, saat, yer, siniflar, ...(duzenle?.arsivde ? {} : { aktif }) }
+      const govde = {
+        ad,
+        tarihMetni,
+        yer,
+        siniflar,
+        ...(duzenle?.arsivde ? {} : { aktif }),
+        oturumlar: oturumlar.map((o) => ({
+          ...(o.id ? { id: o.id } : {}),
+          ad: o.ad,
+          tarih: o.tarih,
+          saat: o.saat,
+          siniflar: o.siniflar,
+          aktif: o.aktif,
+        })),
+      }
       if (duzenle) {
         await istek(`/api/yonetim/sinavlar/${duzenle.id}`, { method: 'PATCH', body: JSON.stringify(govde) })
         onKaydedildi('Sınav güncellendi')
@@ -696,8 +801,8 @@ function SinavModal({
   }
 
   return (
-    <Modal baslik={duzenle ? 'Sınavı düzenle' : 'Yeni sınav'} onKapat={onKapat}>
-      <form onSubmit={kaydet} className="space-y-4">
+    <Modal baslik={duzenle ? 'Sınavı düzenle' : 'Yeni sınav'} onKapat={onKapat} genis>
+      <form onSubmit={kaydet} className="space-y-5">
         <div>
           <span className={etiketCls}>Şube</span>
           <div className="flex gap-2">
@@ -709,6 +814,7 @@ function SinavModal({
                 onClick={() => {
                   setKurumSube(s)
                   setSiniflar([])
+                  setOturumlar((os) => os.map((o) => ({ ...o, siniflar: [] })))
                 }}
                 className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed ${
                   kurumSube === s
@@ -721,26 +827,29 @@ function SinavModal({
             ))}
           </div>
         </div>
-        <div>
-          <label htmlFor="sinav-ad" className={etiketCls}>
-            Sınav adı
-          </label>
-          <input id="sinav-ad" required value={ad} onChange={(e) => setAd(e.target.value)} className={girdi} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="sinav-tarih" className={etiketCls}>
-              Tarih
+            <label htmlFor="sinav-ad" className={etiketCls}>
+              Sınav adı
             </label>
-            <input id="sinav-tarih" type="date" required value={tarih} onChange={(e) => setTarih(e.target.value)} className={girdi} />
+            <input id="sinav-ad" required value={ad} onChange={(e) => setAd(e.target.value)} className={girdi} />
           </div>
           <div>
-            <label htmlFor="sinav-saat" className={etiketCls}>
-              Saat
+            <label htmlFor="sinav-tarih-metni" className={etiketCls}>
+              Genel sınav tarihi
             </label>
-            <input id="sinav-saat" type="time" required value={saat} onChange={(e) => setSaat(e.target.value)} className={girdi} />
+            <input
+              id="sinav-tarih-metni"
+              value={tarihMetni}
+              onChange={(e) => setTarihMetni(e.target.value)}
+              placeholder="Örn. 8-9-10 Ocak 2027"
+              className={girdi}
+            />
+            <p className="mt-1 text-xs text-slate-500">Ana sayfada ve formda bu yazı görünür.</p>
           </div>
         </div>
+
         <div>
           <label htmlFor="sinav-yer" className={etiketCls}>
             Sınav yeri <span className="font-normal text-slate-400">(isteğe bağlı)</span>
@@ -753,36 +862,141 @@ function SinavModal({
             className={girdi}
           />
         </div>
+
         <div>
-          <span className={etiketCls}>Başvurabilecek sınıflar</span>
-          <p className="mb-2 text-xs text-slate-500">Hiçbiri seçilmezse tüm sınıflar başvurabilir.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {subeSiniflari.map((s) => {
-              const secili = siniflar.includes(s)
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={secili}
-                  onClick={() => setSiniflar((l) => (secili ? l.filter((x) => x !== s) : [...l, s]))}
-                  className={`rounded-lg border px-2.5 py-1.5 text-sm font-medium transition ${
-                    secili ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-slate-300 text-slate-600 hover:border-slate-400'
-                  }`}
-                >
-                  {s}
-                </button>
-              )
-            })}
-          </div>
+          <span className={etiketCls}>Sınava başvurabilecek sınıflar</span>
+          <p className="mb-2 text-xs text-slate-500">Hiçbiri seçilmezse şubenin tüm sınıfları başvurabilir.</p>
+          <SinifSecici secenekler={subeSiniflari} secili={siniflar} onChange={sinavSiniflariniDegistir} />
         </div>
+
+        {/* ---- Oturumlar ---- */}
+        <section className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 sm:p-5" aria-labelledby="oturumlar-baslik">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 id="oturumlar-baslik" className="text-sm font-bold text-slate-900">
+                Oturumlar
+              </h3>
+              <p className="text-xs text-slate-500">
+                Her oturumun günü, saati ve başvurabilecek sınıfları ayrıdır. Sınıf seçmezseniz sınavın tüm sınıfları
+                başvurabilir.
+              </p>
+            </div>
+          </div>
+
+          <ol className="mt-4 space-y-3">
+            {oturumlar.map((o, i) => (
+              <li key={o.anahtar} className="rounded-xl bg-white p-3 ring-1 ring-slate-200 sm:p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {o.basvuruSayisi > 0 && (
+                      <span className="text-xs font-medium text-slate-500">{o.basvuruSayisi} başvuru</span>
+                    )}
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={o.aktif}
+                        onChange={(e) => oturumGuncelle(o.anahtar, { aktif: e.target.checked })}
+                        className="h-3.5 w-3.5 accent-brand-600"
+                      />
+                      Formda açık
+                    </label>
+                    <button
+                      type="button"
+                      disabled={o.basvuruSayisi > 0 || oturumlar.length === 1}
+                      title={
+                        o.basvuruSayisi > 0
+                          ? 'Bu oturumu seçen öğrenciler var; silmek yerine kapatın'
+                          : oturumlar.length === 1
+                            ? 'Sınavın en az bir oturumu olmalı'
+                            : 'Oturumu kaldır'
+                      }
+                      onClick={() => setOturumlar((os) => os.filter((x) => x.anahtar !== o.anahtar))}
+                      className="rounded-md px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                    >
+                      Kaldır
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-[1.2fr_1fr_0.8fr]">
+                  <div>
+                    <label htmlFor={`o-ad-${o.anahtar}`} className="mb-1 block text-xs font-semibold text-slate-600">
+                      Oturum adı
+                    </label>
+                    <input
+                      id={`o-ad-${o.anahtar}`}
+                      required
+                      value={o.ad}
+                      onChange={(e) => oturumGuncelle(o.anahtar, { ad: e.target.value })}
+                      className={girdi}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`o-tarih-${o.anahtar}`} className="mb-1 block text-xs font-semibold text-slate-600">
+                      Gün
+                    </label>
+                    <input
+                      id={`o-tarih-${o.anahtar}`}
+                      type="date"
+                      required
+                      value={o.tarih}
+                      onChange={(e) => oturumGuncelle(o.anahtar, { tarih: e.target.value })}
+                      className={girdi}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`o-saat-${o.anahtar}`} className="mb-1 block text-xs font-semibold text-slate-600">
+                      Saat
+                    </label>
+                    <input
+                      id={`o-saat-${o.anahtar}`}
+                      type="time"
+                      required
+                      value={o.saat}
+                      onChange={(e) => oturumGuncelle(o.anahtar, { saat: e.target.value })}
+                      className={girdi}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    Bu oturuma başvurabilecek sınıflar{' '}
+                    <span className="font-normal text-slate-400">
+                      {o.siniflar.length === 0 ? '(seçilmedi: sınavın tüm sınıfları)' : ''}
+                    </span>
+                  </span>
+                  <SinifSecici
+                    kucuk
+                    secenekler={oturumSinifSecenekleri}
+                    secili={o.siniflar}
+                    onChange={(l) => oturumGuncelle(o.anahtar, { siniflar: l })}
+                  />
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <button
+            type="button"
+            onClick={oturumEkle}
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand-300 py-2.5 text-sm font-semibold text-brand-700 transition hover:border-brand-500 hover:bg-brand-50"
+          >
+            + Oturum ekle
+          </button>
+        </section>
+
         {!duzenle?.arsivde && (
           <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700">
             <input type="checkbox" checked={aktif} onChange={(e) => setAktif(e.target.checked)} className="h-4 w-4 accent-brand-600" />
-            Başvuruya açık (formda görünsün)
+            Sınav başvuruya açık (formda görünsün)
           </label>
         )}
         {hata && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 ring-1 ring-rose-200">{hata}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4">
           <button type="button" onClick={onKapat} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             Vazgeç
           </button>
@@ -802,15 +1016,13 @@ function SinavModal({
 function OturumListesi({
   sinav,
   mesgul,
-  onEkle,
   onDuzenle,
   onAktif,
   onSil,
 }: {
   sinav: YonetimSinav
   mesgul: string | null
-  onEkle: () => void
-  onDuzenle: (o: YonetimOturum) => void
+  onDuzenle: () => void
   onAktif: (o: YonetimOturum) => void
   onSil: (o: YonetimOturum) => void
 }) {
@@ -824,16 +1036,16 @@ function OturumListesi({
             {sinav.oturumlar.length === 0
               ? 'Oturum yok: veli oturum seçmez, sınav yukarıdaki gün ve saatte yapılır.'
               : aktifSayisi === 0
-                ? 'Açık oturum yok: veli oturum seçmez. Formda seçtirmek için en az bir oturumu açın.'
-                : `Veli formda ${aktifSayisi} açık oturumdan birini seçer.`}
+                ? 'Açık oturum yok: bu sınav formda seçilemez. En az bir oturumu açın.'
+                : `Veli, öğrencinin sınıfına açık ${aktifSayisi} oturum arasından seçer.`}
           </p>
         </div>
         <button
           type="button"
-          onClick={onEkle}
+          onClick={onDuzenle}
           className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-100"
         >
-          + Oturum ekle
+          Oturumları düzenle
         </button>
       </div>
       {sinav.oturumlar.length > 0 && (
@@ -846,7 +1058,9 @@ function OturumListesi({
                   {' '}
                   · {tarihEtiketi(o.tarih)} · <span className="font-semibold">{o.saat}</span>
                 </span>
-                <span className="ml-2 text-xs text-slate-500">{o.basvuruSayisi} başvuru</span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  {o.siniflar.length ? o.siniflar.join(', ') : 'Sınavın tüm sınıfları'} · {o.basvuruSayisi} başvuru
+                </span>
               </div>
               <div className="flex items-center gap-3">
                 <Anahtar
@@ -856,121 +1070,21 @@ function OturumListesi({
                   yazi={o.aktif ? 'Formda açık' : 'Kapalı'}
                   onClick={() => onAktif(o)}
                 />
-                <div className="flex gap-1.5 text-sm">
+                {o.basvuruSayisi === 0 && sinav.oturumlar.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => onDuzenle(o)}
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                    onClick={() => onSil(o)}
+                    className="rounded-lg border border-rose-200 px-2.5 py-1 text-sm font-medium text-rose-700 hover:bg-rose-50"
                   >
-                    Düzenle
+                    Sil
                   </button>
-                  {o.basvuruSayisi === 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onSil(o)}
-                      className="rounded-lg border border-rose-200 px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-50"
-                    >
-                      Sil
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
             </li>
           ))}
         </ul>
       )}
     </div>
-  )
-}
-
-function OturumModal({
-  baslangic,
-  onKapat,
-  onKaydedildi,
-}: {
-  baslangic: { mod: 'yeni'; sinav: YonetimSinav } | { mod: 'duzenle'; sinav: YonetimSinav; oturum: YonetimOturum }
-  onKapat: () => void
-  onKaydedildi: (mesaj: string) => void
-}) {
-  const { sinav } = baslangic
-  const duzenle = baslangic.mod === 'duzenle' ? baslangic.oturum : null
-  const [ad, setAd] = useState(duzenle?.ad ?? `${sinav.oturumlar.length + 1}. Oturum`)
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? sinav.tarih)
-  const [saat, setSaat] = useState(duzenle?.saat ?? sinav.saat)
-  const [aktif, setAktif] = useState(duzenle?.aktif ?? true)
-  const [hata, setHata] = useState<string | null>(null)
-  const [kaydediliyor, setKaydediliyor] = useState(false)
-
-  const kaydet = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setHata(null)
-    setKaydediliyor(true)
-    try {
-      const govde = JSON.stringify({ ad, tarih, saat, aktif })
-      if (duzenle) {
-        await istek(`/api/yonetim/oturumlar/${duzenle.id}`, { method: 'PATCH', body: govde })
-        onKaydedildi('Oturum güncellendi')
-      } else {
-        await istek(`/api/yonetim/sinavlar/${sinav.id}/oturumlar`, { method: 'POST', body: govde })
-        onKaydedildi(`"${sinav.ad}" sınavına oturum eklendi`)
-      }
-    } catch (err) {
-      setHata(err instanceof Error ? err.message : 'Kaydedilemedi')
-    } finally {
-      setKaydediliyor(false)
-    }
-  }
-
-  return (
-    <Modal baslik={duzenle ? 'Oturumu düzenle' : 'Yeni oturum'} onKapat={onKapat}>
-      <p className="-mt-3 mb-4 text-sm text-slate-500">
-        {sinav.kurumSube} · {sinav.ad}
-      </p>
-      <form onSubmit={kaydet} className="space-y-4">
-        <div>
-          <label htmlFor="oturum-ad" className={etiketCls}>
-            Oturum adı
-          </label>
-          <input id="oturum-ad" required value={ad} onChange={(e) => setAd(e.target.value)} className={girdi} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="oturum-tarih" className={etiketCls}>
-              Gün
-            </label>
-            <input id="oturum-tarih" type="date" required value={tarih} onChange={(e) => setTarih(e.target.value)} className={girdi} />
-          </div>
-          <div>
-            <label htmlFor="oturum-saat" className={etiketCls}>
-              Saat
-            </label>
-            <input id="oturum-saat" type="time" required value={saat} onChange={(e) => setSaat(e.target.value)} className={girdi} />
-          </div>
-        </div>
-        <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700">
-          <input type="checkbox" checked={aktif} onChange={(e) => setAktif(e.target.checked)} className="h-4 w-4 accent-brand-600" />
-          Formda seçilebilsin
-        </label>
-        {duzenle && duzenle.basvuruSayisi > 0 && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
-            Bu oturumu {duzenle.basvuruSayisi} öğrenci seçti. Değişiklik onların kayıtlarındaki oturum bilgisini de günceller.
-          </p>
-        )}
-        {hata && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 ring-1 ring-rose-200">{hata}</p>}
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onKapat} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            Vazgeç
-          </button>
-          <button
-            type="submit"
-            disabled={kaydediliyor}
-            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
-          >
-            {kaydediliyor ? 'Kaydediliyor…' : 'Kaydet'}
-          </button>
-        </div>
-      </form>
-    </Modal>
   )
 }
 
@@ -1070,6 +1184,80 @@ function YoneticiModal({ onKapat, onKaydedildi }: { onKapat: () => void; onKayde
             className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
           >
             {kaydediliyor ? 'Kaydediliyor…' : 'Oluştur'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function SifreModal({
+  yonetici,
+  onKapat,
+  onKaydedildi,
+}: {
+  yonetici: Yonetici
+  onKapat: () => void
+  onKaydedildi: () => void
+}) {
+  const [sifre, setSifre] = useState('')
+  const [goster, setGoster] = useState(false)
+  const [hata, setHata] = useState('')
+  const [kaydediliyor, setKaydediliyor] = useState(false)
+
+  const kaydet = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (sifre.length < 8) return setHata('Şifre en az 8 karakter olmalıdır')
+    setKaydediliyor(true)
+    setHata('')
+    try {
+      await istek(`/api/yonetim/adminler/${yonetici.id}`, { method: 'PATCH', body: JSON.stringify({ password: sifre }) })
+      onKaydedildi()
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Şifre güncellenemedi')
+    } finally {
+      setKaydediliyor(false)
+    }
+  }
+
+  return (
+    <Modal baslik="Şifre sıfırla" onKapat={onKapat}>
+      <form onSubmit={kaydet} className="space-y-4">
+        <p className="text-sm text-slate-600">
+          <span className="font-semibold text-slate-900">{yonetici.name}</span> ({yonetici.email}) için yeni şifre belirleyin.
+        </p>
+        <div>
+          <label htmlFor="yeni-sifre" className={etiketCls}>
+            Yeni şifre
+          </label>
+          <div className="relative">
+            <input
+              id="yeni-sifre"
+              type={goster ? 'text' : 'password'}
+              value={sifre}
+              onChange={(e) => setSifre(e.target.value)}
+              autoComplete="new-password"
+              autoFocus
+              className={`${girdi} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() => setGoster((g) => !g)}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700"
+              aria-label={goster ? 'Şifreyi gizle' : 'Şifreyi göster'}
+            >
+              <Ikon ad={goster ? 'gozKapali' : 'goz'} className="h-5 w-5" />
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">En az 8 karakter</p>
+        </div>
+        {hata && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{hata}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onKapat} className="btn-ikincil">
+            Vazgeç
+          </button>
+          <button type="submit" disabled={kaydediliyor} className="btn-birincil">
+            {kaydediliyor ? 'Kaydediliyor…' : 'Şifreyi güncelle'}
           </button>
         </div>
       </form>

@@ -33,8 +33,15 @@ export async function subeDurumu(kod: SubeKod): Promise<SubeDurum> {
     tarih: gunStr(s.tarih),
     saat: s.saat,
     yer: s.yer,
+    tarihMetni: s.tarihMetni,
     siniflar: s.siniflar,
-    oturumlar: s.oturumlar.map((o) => ({ id: o.id, ad: o.ad, tarih: gunStr(o.tarih), saat: o.saat })),
+    oturumlar: s.oturumlar.map((o) => ({
+      id: o.id,
+      ad: o.ad,
+      tarih: gunStr(o.tarih),
+      saat: o.saat,
+      siniflar: o.siniflar,
+    })),
   }))
   return {
     kod,

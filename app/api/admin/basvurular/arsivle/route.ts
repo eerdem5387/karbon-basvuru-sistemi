@@ -6,6 +6,8 @@ import { subeWhere } from "@/lib/admin-basvuru-filter"
 
 const bodySchema = z.object({
   ids: z.array(z.string().min(1)).min(1, "En az bir başvuru seçmelisiniz").max(5000),
+  /** true: arşivden ana listeye geri al */
+  geriAl: z.boolean().optional().default(false),
 })
 
 export async function POST(request: Request) {
@@ -25,9 +27,9 @@ export async function POST(request: Request) {
 
     const result = await prisma.basvuru.updateMany({
       where: {
-        AND: [{ id: { in: parsed.data.ids } }, { arsivlendi: false }, subeWhere(kurumSube)],
+        AND: [{ id: { in: parsed.data.ids } }, { arsivlendi: parsed.data.geriAl }, subeWhere(kurumSube)],
       },
-      data: { arsivlendi: true },
+      data: { arsivlendi: !parsed.data.geriAl },
     })
 
     return NextResponse.json({

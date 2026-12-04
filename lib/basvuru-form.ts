@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { tcKimlikValidator } from "@/lib/validations"
-import { sinavSinifaUygun, type FormSinav, type SubeVeri } from "@/lib/subeler/tanim"
+import { oturumSinifaUygun, sinavSinifaUygun, type FormSinav, type SubeVeri } from "@/lib/subeler/tanim"
 
 /** İstemciye gönderilen form yapılandırması: yalnızca tek bir şubenin verisi */
 export type FormYapilandirma = Omit<SubeVeri, "mahalleler"> & {
@@ -146,12 +146,21 @@ export function basvuruSemasi(
       if (sinav && sinav.oturumlar.length > 0) {
         if (!data.oturumId) {
           ctx.addIssue({ code: "custom", path: ["oturumId"], message: "Lütfen katılmak istediğiniz sınav oturumunu seçiniz" })
-        } else if (!sinav.oturumlar.some((o) => o.id === data.oturumId)) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["oturumId"],
-            message: "Seçilen oturum artık başvuruya açık değil, lütfen başka bir oturum seçiniz",
-          })
+        } else {
+          const oturum = sinav.oturumlar.find((o) => o.id === data.oturumId)
+          if (!oturum) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["oturumId"],
+              message: "Seçilen oturum artık başvuruya açık değil, lütfen başka bir oturum seçiniz",
+            })
+          } else if (data.ogrenciSinifi && !oturumSinifaUygun(oturum, data.ogrenciSinifi)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["oturumId"],
+              message: "Seçilen oturum bu sınıf düzeyi için açık değil, lütfen başka bir oturum seçiniz",
+            })
+          }
         }
       } else if (sinav && data.oturumId) {
         ctx.addIssue({ code: "custom", path: ["oturumId"], message: "Bu sınav için oturum seçilmez" })

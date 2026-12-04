@@ -16,6 +16,7 @@ import {
 import {
   oturumEtiketi,
   sinavSinifaUygun,
+  sinifOturumlari,
   tarihEtiketi,
   telefonEtiketi,
   type FormSinav,
@@ -171,6 +172,8 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
 
   const seciliSinav = yap.sinavlar.find((s) => s.id === values.sinavId)
   const oturumGerekli = !!seciliSinav && seciliSinav.oturumlar.length > 0
+  /** Öğrencinin sınıfının girebileceği oturumlar (sınıf seçilmeden gösterilmez) */
+  const gorunenOturumlar = seciliSinav && values.ogrenciSinifi ? sinifOturumlari(seciliSinav, values.ogrenciSinifi) : []
   /** Oturum alanı yalnızca seçilen sınavın oturumu varsa doldurulur */
   const gerekli = (f: Name) => f !== 'oturumId' || oturumGerekli
   const gerekliAlanlar = ALL_FIELDS.filter(gerekli)
@@ -189,10 +192,13 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
         if (!uygun.some((s) => s.id === prev.sinavId)) next.sinavId = ''
         if (uygun.length === 1) next.sinavId = uygun[0].id
       }
-      if (next.sinavId !== prev.sinavId) {
-        // Oturumlar sınava özeldir: sınav değişince seçim sıfırlanır, tek oturum varsa otomatik seçilir
-        const oturumlar = yap.sinavlar.find((s) => s.id === next.sinavId)?.oturumlar ?? []
-        next.oturumId = oturumlar.length === 1 ? oturumlar[0].id : ''
+      if (next.sinavId !== prev.sinavId || next.ogrenciSinifi !== prev.ogrenciSinifi) {
+        // Oturumlar sınava ve sınıfa özeldir: seçili oturum artık uygun değilse temizlenir,
+        // sınıfa açık tek oturum varsa otomatik seçilir
+        const sinav = yap.sinavlar.find((s) => s.id === next.sinavId)
+        const oturumlar = sinav && next.ogrenciSinifi ? sinifOturumlari(sinav, next.ogrenciSinifi) : []
+        if (!oturumlar.some((o) => o.id === next.oturumId)) next.oturumId = ''
+        if (oturumlar.length === 1) next.oturumId = oturumlar[0].id
       }
       return next
     })
@@ -661,7 +667,7 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                                 type="button"
                                 role="radio"
                                 aria-checked={checked}
-                                aria-label={`${o.ad}, ${o.oturumlar.length > 1 ? `${o.oturumlar.length} oturum` : sinavEtiketi(o)}`}
+                                aria-label={`${o.ad}, ${o.tarihMetni || (o.oturumlar.length > 1 ? `${o.oturumlar.length} oturum` : sinavEtiketi(o))}`}
                                 aria-describedby="sinavId-msg"
                                 onClick={() => {
                                   set('sinavId', o.id)
@@ -677,10 +683,10 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                               >
                                 <span className={`text-sm font-semibold ${checked ? 'text-white' : 'text-slate-900'}`}>{o.ad}</span>
                                 <span className={`text-sm ${checked ? 'text-brand-50' : 'text-slate-600'}`}>
-                                  {o.oturumlar.length > 1 ? (
-                                    <>
-                                      <span className="font-semibold">{o.oturumlar.length} oturum</span> · oturumu aşağıdan seçiniz
-                                    </>
+                                  {o.tarihMetni ? (
+                                    <span className="font-semibold">{o.tarihMetni}</span>
+                                  ) : o.oturumlar.length > 1 ? (
+                                    <span className="font-semibold">{o.oturumlar.length} oturum</span>
                                   ) : (
                                     <>
                                       {tarihEtiketi(o.oturumlar[0]?.tarih ?? o.tarih)} ·{' '}
@@ -708,16 +714,25 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                           id="oturumId"
                           label="Katılmak İstediği Sınav Oturumu"
                           error={shownError('oturumId')}
-                          hint="Öğrenci yalnızca seçtiği oturumda sınava girebilir."
+                          hint={
+                            values.ogrenciSinifi
+                              ? `${values.ogrenciSinifi} öğrencilerinin girebileceği oturumlar listelenir. Öğrenci yalnızca seçtiği oturumda sınava girebilir.`
+                              : undefined
+                          }
                         >
+                          {!values.ogrenciSinifi ? (
+                            <p id="oturumId" tabIndex={-1} className="rounded-xl bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
+                              Oturumları görmek için önce öğrencinin sınıfını seçiniz.
+                            </p>
+                          ) : (
                           <div
                             role="radiogroup"
                             aria-label="Sınav oturumu"
                             className={`grid grid-cols-1 gap-2 sm:gap-3 ${
-                              seciliSinav.oturumlar.length >= 3 ? 'sm:grid-cols-3' : seciliSinav.oturumlar.length === 2 ? 'sm:grid-cols-2' : ''
+                              gorunenOturumlar.length >= 3 ? 'sm:grid-cols-3' : gorunenOturumlar.length === 2 ? 'sm:grid-cols-2' : ''
                             }`}
                           >
-                            {seciliSinav.oturumlar.map((o, i) => {
+                            {gorunenOturumlar.map((o, i) => {
                               const checked = values.oturumId === o.id
                               return (
                                 <button
@@ -753,6 +768,7 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                               )
                             })}
                           </div>
+                          )}
                         </Field>
                       </div>
                     )}
@@ -1014,7 +1030,7 @@ function summaryGroups(v: Values, yap: OzetVeri) {
         ['Okul', okul.ad],
         ...(okul.ilce ? [['Okul İlçesi', okul.ilce]] : []),
         ['Sınıf', v.ogrenciSinifi],
-        ['Sınav', sinav ? (oturum ? sinav.ad : `${sinav.ad} · ${sinavEtiketi(sinav)}`) : ''],
+        ['Sınav', sinav ? (oturum ? sinav.ad : `${sinav.ad} · ${sinav.tarihMetni || sinavEtiketi(sinav)}`) : ''],
         ...(oturum ? [['Oturum', oturumEtiketi(oturum)]] : []),
         ...(sinav?.yer ? [['Sınav Yeri', sinav.yer]] : []),
       ],
