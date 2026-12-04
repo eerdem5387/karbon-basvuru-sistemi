@@ -212,8 +212,7 @@ export function BasvuruDetay({
             )}
 
             {/* Sınav giriş belgesi */}
-            {b.kurumSube === 'Rize' && (
-              <Bolum
+            <Bolum
                 baslik="Sınav giriş belgesi"
                 ikon="belge"
                 sag={
@@ -251,7 +250,6 @@ export function BasvuruDetay({
                   </p>
                 )}
               </Bolum>
-            )}
 
             {/* Kayıt */}
             <Bolum baslik="Kayıt bilgisi" ikon="bilgi">

@@ -72,3 +72,20 @@ html {
     background-size: 1.1rem;
   }
 }
+
+/* Sınav giriş belgesi yazdırma: A4, renkli bantlar yazıcıda da korunur */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .belge {
+    break-inside: avoid;
+  }
+}

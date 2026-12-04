@@ -57,23 +57,15 @@ export async function POST(request: Request) {
 
     if (!basvuru) {
       return NextResponse.json(
-        { error: "Bu TC Kimlik No ile başvuru bulunamadı." },
+        { error: "Bu TC Kimlik No ile yapılmış bir başvuru bulunamadı.", kod: "BULUNAMADI" },
         { status: 404 }
-      )
-    }
-
-    // Sadece Rize başvuruları için sınav giriş belgesi
-    if (basvuru.kurumSube !== 'Rize') {
-      return NextResponse.json(
-        { error: "Bu özellik sadece Rize şubesi için geçerlidir." },
-        { status: 400 }
       )
     }
 
     // Sınav giriş belgesi bilgileri dolu mu kontrol et
     if (!basvuru.sinavSaati || !basvuru.siraNumarasi) {
       return NextResponse.json(
-        { error: "Sınav giriş belgesi henüz hazırlanmamış. Lütfen daha sonra tekrar deneyiniz." },
+        { error: "Sınav giriş belgesi henüz hazırlanmamış. Lütfen daha sonra tekrar deneyiniz.", kod: "HAZIRLANMADI" },
         { status: 404 }
       )
     }

@@ -24,7 +24,7 @@ model Basvuru {
   /// Velinin formda seçtiği oturum (sınavın oturumu varsa). Etiketi ayrıca `oturum` alanına yazılır.
   oturumId       String?
   oturumKaydi    Oturum?  @relation(fields: [oturumId], references: [id], onDelete: SetNull)
-  // Sınav giriş belgesi bilgileri (sadece Rize için)
+  // Sınav giriş belgesi bilgileri (şube admini girer)
   sinavSaati     String?
   siraNumarasi   String?
   oturum         String?
