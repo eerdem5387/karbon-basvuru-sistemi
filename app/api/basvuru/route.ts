@@ -5,7 +5,7 @@ import { basvuruSemasi } from "@/lib/basvuru-form"
 import { istemciIp, rateLimit } from "@/lib/rate-limit"
 import { subeDurumu } from "@/lib/sube-durum"
 import { subeVerisi } from "@/lib/subeler"
-import { oturumEtiketi, tarihEtiketi, type SubeKod } from "@/lib/subeler/tanim"
+import { basvurulabilirSiniflar, oturumEtiketi, tarihEtiketi, type SubeKod } from "@/lib/subeler/tanim"
 
 const DUPLICATE_MESSAGE = "Bu TC Kimlik No ile bu sınava zaten başvuru yapılmış."
 
@@ -39,7 +39,11 @@ export async function POST(request: Request) {
     }
 
     // İstemciyle aynı şema, aynı şube verisi ve güncel aktif sınavlar
-    const v = basvuruSemasi({ ...veri, sinavlar: durum.sinavlar }).parse(body)
+    const v = basvuruSemasi({
+      ...veri,
+      siniflar: basvurulabilirSiniflar(veri.siniflar, durum.sinavlar),
+      sinavlar: durum.sinavlar,
+    }).parse(body)
     const sinav = durum.sinavlar.find((s) => s.id === v.sinavId)!
     // Şema, sınavın aktif oturumu varsa geçerli bir oturum seçildiğini doğrular
     const oturum = sinav.oturumlar.find((o) => o.id === v.oturumId)

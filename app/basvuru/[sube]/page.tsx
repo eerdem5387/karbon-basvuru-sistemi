@@ -5,7 +5,7 @@ import BasvuruFormu from '@/components/basvuru/BasvuruFormu'
 import type { FormYapilandirma } from '@/lib/basvuru-form'
 import { subeDurumu } from '@/lib/sube-durum'
 import { subeVerisi } from '@/lib/subeler'
-import type { SubeKod } from '@/lib/subeler/tanim'
+import { basvurulabilirSiniflar, type SubeKod } from '@/lib/subeler/tanim'
 
 // Form açık/kapalı durumu ve sınavlar süper admin panelinden anlık değişir
 export const dynamic = 'force-dynamic'
@@ -46,6 +46,10 @@ export default async function SubeBasvuruSayfasi({ params }: Props) {
     )
   }
 
-  const yap: FormYapilandirma = { ...veri, sinavlar: durum.sinavlar }
+  const yap: FormYapilandirma = {
+    ...veri,
+    siniflar: basvurulabilirSiniflar(veri.siniflar, durum.sinavlar),
+    sinavlar: durum.sinavlar,
+  }
   return <BasvuruFormu yap={yap} />
 }

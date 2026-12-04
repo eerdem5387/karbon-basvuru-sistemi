@@ -96,6 +96,18 @@ export function sinavSinifaUygun(sinav: Pick<FormSinav, "siniflar" | "oturumlar"
   return sinav.oturumlar.length === 0 || sinifOturumlari(sinav, sinif).length > 0
 }
 
+/**
+ * Formda gösterilecek sınıflar: şubenin sınıflarından, en az bir aktif sınavın kabul ettiği
+ * sınıflar (sınavın sınıf seçimi ve oturum sınıfları dikkate alınır). Aktif sınav yoksa tümü.
+ */
+export function basvurulabilirSiniflar(
+  subeSiniflari: readonly string[],
+  sinavlar: Pick<FormSinav, "siniflar" | "oturumlar">[]
+): string[] {
+  if (sinavlar.length === 0) return [...subeSiniflari]
+  return subeSiniflari.filter((sinif) => sinavlar.some((s) => sinavSinifaUygun(s, sinif)))
+}
+
 /** "1. Oturum · 9 Ocak 2027 Cumartesi · 09:30" */
 export function oturumEtiketi(o: Pick<FormOturum, "ad" | "tarih" | "saat">): string {
   return `${o.ad} · ${tarihEtiketi(o.tarih)} · ${o.saat}`
