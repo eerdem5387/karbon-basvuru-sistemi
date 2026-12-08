@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { tcKimlikValidator } from "@/lib/validations"
-import { oturumSinifaUygun, sinavSinifaUygun, type FormSinav, type SubeVeri } from "@/lib/subeler/tanim"
+import { MEZUN, liseMi, oturumSinifaUygun, sinavSinifaUygun, type FormSinav, type SubeVeri } from "@/lib/subeler/tanim"
 
 /** İstemciye gönderilen form yapılandırması: yalnızca tek bir şubenin verisi */
 export type FormYapilandirma = Omit<SubeVeri, "mahalleler"> & {
@@ -127,6 +127,9 @@ export function basvuruSemasi(
       kvkkOnay: z.literal(true, { error: "KVKK aydınlatma metnini onaylamanız gerekmektedir" }),
     })
     .superRefine((data, ctx) => {
+      if (data.ogrenciSinifi === MEZUN && yap.okullar.length > 0 && data.okul && !liseMi(data.okul)) {
+        ctx.addIssue({ code: "custom", path: ["okul"], message: "Mezun öğrenciler için mezun olduğu liseyi seçiniz" })
+      }
       const mahalleler = yap.mahalleler[data.adresIlce]
       if (mahalleler && data.adresMahalle && !mahalleler.includes(data.adresMahalle)) {
         ctx.addIssue({

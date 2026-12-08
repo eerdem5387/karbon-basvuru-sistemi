@@ -9,4 +9,6 @@ export const RIZE_SINIFLAR: readonly string[] = [
   '9. Sınıf',
   '10. Sınıf',
   '11. Sınıf',
+  '12. Sınıf',
+  'Mezun',
 ]

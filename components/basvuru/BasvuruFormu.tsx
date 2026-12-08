@@ -14,8 +14,11 @@ import {
   type FormYapilandirma,
 } from '@/lib/basvuru-form'
 import {
+  MEZUN,
+  liseMi,
   oturumEtiketi,
   sinavSinifaUygun,
+  sinifOkullari,
   sinifOturumlari,
   tarihEtiketi,
   telefonEtiketi,
@@ -87,7 +90,7 @@ const EMPTY: Values = {
 }
 
 const SECTIONS = [
-  { id: 'ogrenci', title: 'Öğrenci Bilgileri', fields: ['ogrenciAd', 'ogrenciSoyad', 'ogrenciTc', 'okul', 'ogrenciSinifi', 'sinavId', 'oturumId'] },
+  { id: 'ogrenci', title: 'Öğrenci Bilgileri', fields: ['ogrenciAd', 'ogrenciSoyad', 'ogrenciTc', 'ogrenciSinifi', 'okul', 'sinavId', 'oturumId'] },
   {
     id: 'veli',
     title: 'Veli Bilgileri',
@@ -112,6 +115,7 @@ function okulParcala(okul: string): { ad: string; ilce: string } {
 function okulSinifUyarisi(okul: string, sinif: string): string | undefined {
   if (!okul || !sinif) return
   const n = parseInt(sinif, 10)
+  if (Number.isNaN(n)) return
   const ad = okul.toLocaleLowerCase('tr-TR')
   const kademeler = [
     { var: ad.includes('ilkokul'), min: 1, max: 4 },
@@ -129,18 +133,20 @@ function okulSinifUyarisi(okul: string, sinif: string): string | undefined {
 export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
   const schema = useMemo(() => basvuruSemasi(yap), [yap])
   const okulListesiVar = yap.okullar.length > 0
-  const OKUL_OPTIONS = useMemo<ComboOption[]>(
-    () =>
-      yap.okullar.map((o) => {
-        const { ad, ilce } = okulParcala(o)
-        return { value: o, label: ad, meta: ilce }
-      }),
-    [yap.okullar]
-  )
   const MESLEK_OPTIONS = useMemo<ComboOption[]>(() => yap.meslekler.map((m) => ({ value: m, label: m })), [yap.meslekler])
   const ilceler = useMemo(() => Object.keys(yap.mahalleler), [yap.mahalleler])
 
   const [values, setValues] = useState<Values>(EMPTY)
+  const mezun = values.ogrenciSinifi === MEZUN
+  /** Mezun seçilince yalnızca şubenin ilindeki liseler listelenir */
+  const OKUL_OPTIONS = useMemo<ComboOption[]>(
+    () =>
+      sinifOkullari(yap.okullar, mezun ? MEZUN : '').map((o) => {
+        const { ad, ilce } = okulParcala(o)
+        return { value: o, label: ad, meta: ilce }
+      }),
+    [yap.okullar, mezun]
+  )
   const [touched, setTouched] = useState<Partial<Record<Name, boolean>>>({})
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [serverErrors, setServerErrors] = useState<Partial<Record<Name, string>>>({})
@@ -187,6 +193,8 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
       const next = { ...prev, [name]: value }
       if (name === 'adresIlce' && prev.adresIlce !== value) next.adresMahalle = ''
       if (name === 'ogrenciSinifi' && prev.ogrenciSinifi !== value) {
+        // Mezunlar yalnızca liselerden seçer: seçili okul lise değilse temizlenir
+        if (value === MEZUN && yap.okullar.length > 0 && prev.okul && !liseMi(prev.okul)) next.okul = ''
         // Sınıfa uygun sınavlar değişir: seçili sınav uygun değilse temizle, tek seçenek varsa otomatik seç
         const uygun = yap.sinavlar.filter((s) => sinavSinifaUygun(s, value as string))
         if (!uygun.some((s) => s.id === prev.sinavId)) next.sinavId = ''
@@ -203,7 +211,7 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
       return next
     })
     setServerErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
-  }, [yap.sinavlar])
+  }, [yap.sinavlar, yap.okullar.length])
 
   const touch = useCallback((name: Name) => setTouched((t) => (t[name] ? t : { ...t, [name]: true })), [])
 
@@ -568,35 +576,6 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                     hint: values.ogrenciTc ? `${values.ogrenciTc.length}/11 hane` : 'Yalnızca rakam, 11 hane',
                     className: 'sm:col-span-2',
                   })}
-                  {okulListesiVar ? (
-                    <Field
-                      id="okul"
-                      label="Okuduğu Okul"
-                      error={shownError('okul')}
-                      className="sm:col-span-2"
-                      hint="Okul adı veya ilçe yazarak arayabilirsiniz"
-                    >
-                      <Combobox
-                        id="okul"
-                        options={OKUL_OPTIONS}
-                        value={values.okul}
-                        onChange={(v) => set('okul', v)}
-                        onBlur={() => touch('okul')}
-                        placeholder="Okul seçiniz"
-                        searchPlaceholder="Okul veya ilçe ara…"
-                        invalid={!!shownError('okul')}
-                        describedBy="okul-msg"
-                      />
-                    </Field>
-                  ) : (
-                    textInput('okul', {
-                      label: 'Okuduğu Okul',
-                      placeholder: 'Örn. Ortahisar Atatürk Ortaokulu',
-                      format: (v) => v.replace(/\s{2,}/g, ' ').replace(/^\s+/, '').slice(0, 150),
-                      hint: 'Okulun tam adını yazınız',
-                      className: 'sm:col-span-2',
-                    })
-                  )}
                   <Field
                     id="ogrenciSinifi"
                     label="Sınıfı"
@@ -607,7 +586,7 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                     <div
                       role="radiogroup"
                       aria-label="Sınıf"
-                      className={`grid grid-cols-3 gap-2 ${SINIF_KOLON[Math.min(yap.siniflar.length, 9)] ?? 'sm:grid-cols-9'}`}
+                      className={`grid grid-cols-3 gap-2 ${SINIF_KOLON[yap.siniflar.length] ?? 'sm:grid-cols-6'}`}
                     >
                       {yap.siniflar.map((s, i) => {
                         const checked = values.ogrenciSinifi === s
@@ -631,12 +610,51 @@ export default function BasvuruFormu({ yap }: { yap: FormYapilandirma }) {
                                   : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 hover:text-brand-700'
                             }`}
                           >
-                            {parseInt(s, 10)}.<span className="sm:hidden"> Sınıf</span>
+                            {Number.isNaN(parseInt(s, 10)) ? (
+                              s
+                            ) : (
+                              <>
+                                {parseInt(s, 10)}.<span className="sm:hidden"> Sınıf</span>
+                              </>
+                            )}
                           </button>
                         )
                       })}
                     </div>
                   </Field>
+                  {okulListesiVar ? (
+                    <Field
+                      id="okul"
+                      label={mezun ? 'Mezun Olduğu Okul' : 'Okuduğu Okul'}
+                      error={shownError('okul')}
+                      className="sm:col-span-2"
+                      hint={
+                        mezun
+                          ? `Yalnızca ${yap.il} ilindeki liseler listelenir. Okul adı veya ilçe yazarak arayabilirsiniz`
+                          : 'Okul adı veya ilçe yazarak arayabilirsiniz'
+                      }
+                    >
+                      <Combobox
+                        id="okul"
+                        options={OKUL_OPTIONS}
+                        value={values.okul}
+                        onChange={(v) => set('okul', v)}
+                        onBlur={() => touch('okul')}
+                        placeholder={mezun ? 'Lise seçiniz' : 'Okul seçiniz'}
+                        searchPlaceholder={mezun ? 'Lise veya ilçe ara…' : 'Okul veya ilçe ara…'}
+                        invalid={!!shownError('okul')}
+                        describedBy="okul-msg"
+                      />
+                    </Field>
+                  ) : (
+                    textInput('okul', {
+                      label: mezun ? 'Mezun Olduğu Okul' : 'Okuduğu Okul',
+                      placeholder: 'Örn. Ortahisar Atatürk Ortaokulu',
+                      format: (v) => v.replace(/\s{2,}/g, ' ').replace(/^\s+/, '').slice(0, 150),
+                      hint: 'Okulun tam adını yazınız',
+                      className: 'sm:col-span-2',
+                    })
+                  )}
                   <div className="sm:col-span-2 rounded-2xl border border-brand-200 bg-brand-50/60 p-4 sm:p-5">
                     <Field
                       id="sinavId"
@@ -1027,7 +1045,7 @@ function summaryGroups(v: Values, yap: OzetVeri) {
       rows: [
         ['Ad Soyad', `${v.ogrenciAd} ${v.ogrenciSoyad}`],
         ['TC Kimlik No', v.ogrenciTc],
-        ['Okul', okul.ad],
+        [v.ogrenciSinifi === MEZUN ? 'Mezun Olduğu Okul' : 'Okul', okul.ad],
         ...(okul.ilce ? [['Okul İlçesi', okul.ilce]] : []),
         ['Sınıf', v.ogrenciSinifi],
         ['Sınav', sinav ? (oturum ? sinav.ad : `${sinav.ad} · ${sinav.tarihMetni || sinavEtiketi(sinav)}`) : ''],

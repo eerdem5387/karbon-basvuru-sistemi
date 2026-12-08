@@ -39,6 +39,19 @@ export function telefonEtiketi(tel: string): string {
   return d.length === 11 ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7, 9)} ${d.slice(9)}` : tel
 }
 
+/** Mezun öğrenciler için sınıf değeri; bu seçilince okul listesi yalnızca liselerden oluşur */
+export const MEZUN = "Mezun"
+
+/** Okul adı bir lise mi (çok kademeli okullar dahil, örn. "… Anadolu Lisesi, Fen Lisesi ve Ortaokulu") */
+export function liseMi(okul: string): boolean {
+  return okul.toLocaleLowerCase("tr-TR").includes("lise")
+}
+
+/** Sınıfa göre seçilebilecek okullar: mezunlar yalnızca şubenin ilindeki liselerden seçer */
+export function sinifOkullari(okullar: readonly string[], sinif: string): readonly string[] {
+  return sinif === MEZUN ? okullar.filter(liseMi) : okullar
+}
+
 /** Formda veliye gösterilen oturum (veritabanından) */
 export type FormOturum = {
   id: string
