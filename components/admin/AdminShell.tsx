@@ -13,7 +13,7 @@ type NavOgesi = { href: string; ad: string; ikon: IkonAdi; aciklama: string; sub
 
 const SUBE_NAV: NavOgesi[] = [
   { href: '/admin/dashboard', ad: 'Başvurular', ikon: 'liste', aciklama: 'Güncel sınav başvuruları', subeli: true },
-  { href: '/admin/arsiv', ad: 'Arşiv', ikon: 'arsiv', aciklama: 'Elle arşive alınanlar', subeli: true },
+  { href: '/admin/arsiv', ad: 'Arşiv', ikon: 'arsiv', aciklama: 'Sınav karşılaştırması, arşiv', subeli: true },
   { href: '/admin/yedek', ad: 'Eski sınavlar', ikon: 'yedek', aciklama: 'Geçmiş dönem kayıtları', subeli: true },
 ]
 const SUPER_NAV: NavOgesi = {

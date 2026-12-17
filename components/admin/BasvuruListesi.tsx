@@ -50,7 +50,17 @@ type SiralamaAlani = 'tarih' | 'ad' | 'sinif' | 'okul'
 const oturumAdi = (b: Pick<AdminBasvuru, 'oturum'>) => b.oturum?.split(' · ')[0]?.trim() || ''
 const turkceSirala = (a: string, b: string) => a.localeCompare(b, 'tr', { numeric: true })
 
-export function BasvuruListesi({ tur }: { tur: ListeTuru }) {
+export function BasvuruListesi({
+  tur,
+  ust,
+  ozetSonrasi,
+}: {
+  tur: ListeTuru
+  /** Sayfa içeriğinin en üstünde gösterilir (örn. arşiv sekmeleri) */
+  ust?: React.ReactNode
+  /** Özet kartlarının hemen altında gösterilir (örn. geçmiş sınav karşılaştırması) */
+  ozetSonrasi?: React.ReactNode
+}) {
   const { status, sube, ekle } = useAdminSube()
   const { bildir, onayla } = usePanel()
   const bilgi = TUR_BILGI[tur]
@@ -415,6 +425,7 @@ export function BasvuruListesi({ tur }: { tur: ListeTuru }) {
       }
       eylemler={eylemler}
     >
+      {ust}
       {hata ? (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
           <Ikon ad="uyari" className="mx-auto h-10 w-10 text-rose-500" />
@@ -454,6 +465,8 @@ export function BasvuruListesi({ tur }: { tur: ListeTuru }) {
               alt={filtreSayisi > 0 ? <span className="text-brand-700">{filtreSayisi} filtre etkin</span> : 'Filtre yok'}
             />
           </div>
+
+          {ozetSonrasi}
 
           {/* ------------------------- Sınav kartları ------------------------- */}
           {sinavOzeti.length > 0 && (
