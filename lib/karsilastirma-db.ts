@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { basvuruSubeEslesir, subeWhere } from "@/lib/admin-basvuru-filter"
 import { subeVerisiAdIle } from "@/lib/subeler"
-import type { KarsilastirmaYaniti, SinavDurumu, SinavIstatistik } from "@/lib/karsilastirma"
+import type { KarsilastirmaYaniti, OkulSinif, SinavDurumu, SinavIstatistik } from "@/lib/karsilastirma"
 
 const ESKI_SISTEM = "Eski sistem kayıtları"
 const OKUL_SAYISI = 10
@@ -9,11 +9,12 @@ const OKUL_SAYISI = 10
 const istanbulGunu = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" })
 const trSirala = (a: string, b: string) => a.localeCompare(b, "tr", { numeric: true })
 
-/** "Rize - Merkez - Rize Anadolu Lisesi" -> "Rize Anadolu Lisesi" */
-const okulAdi = (okul: string) => {
+/** "Rize - Merkez - Rize Anadolu Lisesi" -> { ad: "Rize Anadolu Lisesi", ilce: "Merkez" } */
+const okulParcala = (okul: string) => {
   const p = okul.split(" - ")
-  return p.length >= 3 ? p.slice(2).join(" - ") : okul
+  return p.length >= 3 ? { ad: p.slice(2).join(" - "), ilce: p[1] } : { ad: okul, ilce: "" }
 }
+const okulAdi = (okul: string) => okulParcala(okul).ad
 
 type Sayac = Map<string, number>
 const arttir = (m: Sayac, k: string) => m.set(k, (m.get(k) ?? 0) + 1)
@@ -62,6 +63,7 @@ export async function subeKarsilastirmasi(kurumSube: string): Promise<Karsilasti
     ilk: Date | null
     son: Date | null
     tcler: Set<string>
+    okulSinif: Map<string, OkulSinif>
   }
   const yeniGrup = (ad: string, durum: SinavDurumu, tarih: string | null, tarihMetni: string): Grup => ({
     ad,
@@ -78,6 +80,7 @@ export async function subeKarsilastirmasi(kurumSube: string): Promise<Karsilasti
     ilk: null,
     son: null,
     tcler: new Set(),
+    okulSinif: new Map(),
   })
 
   const gruplar = new Map<string, Grup>()
@@ -100,7 +103,15 @@ export async function subeKarsilastirmasi(kurumSube: string): Promise<Karsilasti
     const oturum = b.oturum?.split(" · ")[0]?.trim()
     if (oturum) arttir(g.oturumlar, oturum)
     arttir(g.ilceler, b.adresIlce?.trim() || "Belirtilmedi")
-    if (b.okul?.trim()) arttir(g.okullar, okulAdi(b.okul.trim()))
+    if (b.okul?.trim()) {
+      const okul = b.okul.trim()
+      arttir(g.okullar, okulAdi(okul))
+      const os = g.okulSinif.get(okul) ?? { anahtar: okul, ...okulParcala(okul), siniflar: {}, toplam: 0 }
+      const sinif = b.ogrenciSinifi?.trim() || "Belirtilmedi"
+      os.siniflar[sinif] = (os.siniflar[sinif] ?? 0) + 1
+      os.toplam++
+      g.okulSinif.set(okul, os)
+    }
     arttir(g.gunluk, istanbulGunu(b.createdAt))
     if (!g.ilk || b.createdAt < g.ilk) g.ilk = b.createdAt
     if (!g.son || b.createdAt > g.son) g.son = b.createdAt
@@ -138,6 +149,7 @@ export async function subeKarsilastirmasi(kurumSube: string): Promise<Karsilasti
       ilkBasvuru: g.ilk?.toISOString() ?? null,
       sonBasvuru: g.son?.toISOString() ?? null,
       ortak,
+      okulSinif: [...g.okulSinif.values()],
     }
   })
 

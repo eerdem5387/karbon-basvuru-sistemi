@@ -30,6 +30,32 @@ export type SinavIstatistik = {
   sonBasvuru: string | null
   /** Diğer sınavın anahtarı -> iki sınava da başvuran öğrenci (TC) sayısı */
   ortak: Record<string, number>
+  /** Okul bazında sınıf dağılımı (tüm okullar) */
+  okulSinif: OkulSinif[]
+}
+
+export type OkulSinif = {
+  /** Kayıttaki okul değeri ("İl - İlçe - Okul Adı" ya da elle yazılmış ad) */
+  anahtar: string
+  ad: string
+  ilce: string
+  /** sınıf -> başvuru sayısı */
+  siniflar: Record<string, number>
+  toplam: number
+}
+
+/** Birden çok sınavın okul × sınıf dağılımını birleştirir */
+export function okulSinifBirlestir(listeler: OkulSinif[][]): OkulSinif[] {
+  const m = new Map<string, OkulSinif>()
+  for (const liste of listeler) {
+    for (const o of liste) {
+      const k = m.get(o.anahtar) ?? { ...o, siniflar: {}, toplam: 0 }
+      for (const [sinif, n] of Object.entries(o.siniflar)) k.siniflar[sinif] = (k.siniflar[sinif] ?? 0) + n
+      k.toplam += o.toplam
+      m.set(o.anahtar, k)
+    }
+  }
+  return [...m.values()]
 }
 
 export type KarsilastirmaYaniti = {
