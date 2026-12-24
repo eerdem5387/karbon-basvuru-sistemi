@@ -41,6 +41,8 @@ export type OkulSinif = {
   ilce: string
   /** sınıf -> başvuru sayısı */
   siniflar: Record<string, number>
+  /** [gün (YYYY-MM-DD, İstanbul), sınıf, sayı] */
+  gunluk: [string, string, number][]
   toplam: number
 }
 
@@ -49,8 +51,9 @@ export function okulSinifBirlestir(listeler: OkulSinif[][]): OkulSinif[] {
   const m = new Map<string, OkulSinif>()
   for (const liste of listeler) {
     for (const o of liste) {
-      const k = m.get(o.anahtar) ?? { ...o, siniflar: {}, toplam: 0 }
+      const k = m.get(o.anahtar) ?? { ...o, siniflar: {}, gunluk: [], toplam: 0 }
       for (const [sinif, n] of Object.entries(o.siniflar)) k.siniflar[sinif] = (k.siniflar[sinif] ?? 0) + n
+      k.gunluk.push(...o.gunluk)
       k.toplam += o.toplam
       m.set(o.anahtar, k)
     }

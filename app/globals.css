@@ -73,6 +73,19 @@ html {
   }
 }
 
+/* Geniş grafiklerin yatay kaydırma çubuğu: her zaman görünür, marka renginde */
+.grafik-kaydirma::-webkit-scrollbar {
+  height: 10px;
+}
+.grafik-kaydirma::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+.grafik-kaydirma::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #23999f, #187880);
+  border-radius: 9999px;
+}
+
 /* Sınav giriş belgesi yazdırma: A4, renkli bantlar yazıcıda da korunur */
 @media print {
   @page {

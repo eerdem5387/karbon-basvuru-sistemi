@@ -106,10 +106,14 @@ export async function subeKarsilastirmasi(kurumSube: string): Promise<Karsilasti
     if (b.okul?.trim()) {
       const okul = b.okul.trim()
       arttir(g.okullar, okulAdi(okul))
-      const os = g.okulSinif.get(okul) ?? { anahtar: okul, ...okulParcala(okul), siniflar: {}, toplam: 0 }
+      const os = g.okulSinif.get(okul) ?? { anahtar: okul, ...okulParcala(okul), siniflar: {}, gunluk: [], toplam: 0 }
       const sinif = b.ogrenciSinifi?.trim() || "Belirtilmedi"
       os.siniflar[sinif] = (os.siniflar[sinif] ?? 0) + 1
       os.toplam++
+      const gun = istanbulGunu(b.createdAt)
+      const gunKaydi = os.gunluk.find((x) => x[0] === gun && x[1] === sinif)
+      if (gunKaydi) gunKaydi[2]++
+      else os.gunluk.push([gun, sinif, 1])
       g.okulSinif.set(okul, os)
     }
     arttir(g.gunluk, istanbulGunu(b.createdAt))

@@ -4,25 +4,25 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { useKarsilastirma } from '@/components/admin/SinavKarsilastirma'
 import { Ikon, Yukleniyor } from '@/components/admin/ui'
-import { guncelMi, okulSinifBirlestir, type OkulSinif, type SinavIstatistik } from '@/lib/karsilastirma'
+import { guncelMi, gunFarki, okulSinifBirlestir, type OkulSinif, type SinavIstatistik } from '@/lib/karsilastirma'
 
 // ---------------------------------------------------------------------------
 // Sınıf renkleri ve kademeleri
-// Palet, dataviz doğrulayıcısından geçti (açık zemin, bitişik çiftler):
-// CVD ΔE ≥ 13.1, normal görüş ΔE ≥ 17.3. Açık tonların zemine kontrastı düşük olduğundan
-// her sütunda ipucu ve altta ısı haritası tablosu bulunur.
+// Her kademe bir renk ailesi: ilkokul mavi, ortaokul turuncu, lise yeşil; sınıf büyüdükçe ton koyulaşır.
+// Aynı ailedeki tonlar yakın olduğundan sınıf yalnızca renkle anlatılmaz: dilimler sınıf sırasıyla
+// dizilir ve beyaz boşlukla ayrılır, ipucu ile ısı haritası sayıları yazıyla verir.
 // ---------------------------------------------------------------------------
 const SINIF_RENK: Record<string, string> = {
-  '3. Sınıf': '#60a5fa',
-  '4. Sınıf': '#1d4ed8',
-  '5. Sınıf': '#f2a600',
-  '6. Sınıf': '#ea580c',
-  '7. Sınıf': '#a21caf',
-  '8. Sınıf': '#9a3412',
-  '9. Sınıf': '#10b981',
-  '10. Sınıf': '#0284c7',
-  '11. Sınıf': '#15803d',
-  '12. Sınıf': '#a3a30d',
+  '3. Sınıf': '#93c5fd',
+  '4. Sınıf': '#2680e0',
+  '5. Sınıf': '#fbbf94',
+  '6. Sınıf': '#f9924b',
+  '7. Sınıf': '#dd661c',
+  '8. Sınıf': '#a3470e',
+  '9. Sınıf': '#7fdfc4',
+  '10. Sınıf': '#0cb48f',
+  '11. Sınıf': '#047857',
+  '12. Sınıf': '#064e3b',
   Mezun: '#7c3aed',
 }
 const DIGER_RENK = '#94a3b8'
@@ -92,6 +92,24 @@ export function BasvuruAnalizi() {
     else liste.sort((a, b) => b.gorunen - a.gorunen || ad(a, b))
     return liste
   }, [tumOkullar, ilceGecerli, gorunenSiniflar, siralama])
+
+  /** Filtrelenmiş okulların gün gün başvuru sayısı */
+  const gunluk = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const o of okullar)
+      for (const [gun, sinif, n] of o.gunluk) if (gorunenSiniflar.includes(sinif)) m.set(gun, (m.get(gun) ?? 0) + n)
+    return m
+  }, [okullar, gorunenSiniflar])
+
+  /** İlçe dağılımı ilçe filtresinden etkilenmez; böylece ilçeler arasında geçilebilir */
+  const ilceDagilimi = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const o of tumOkullar) {
+      const n = gorunenSiniflar.reduce((t, s) => t + (o.siniflar[s] ?? 0), 0)
+      if (n > 0) m.set(o.ilce, (m.get(o.ilce) ?? 0) + n)
+    }
+    return [...m.entries()].map(([ad, n]) => ({ ad, n })).sort((a, b) => b.n - a.n || a.ad.localeCompare(b.ad, 'tr'))
+  }, [tumOkullar, gorunenSiniflar])
 
   const toplamBasvuru = okullar.reduce((t, o) => t + o.gorunen, 0)
 
@@ -180,6 +198,24 @@ export function BasvuruAnalizi() {
                 siralama={siralama}
                 setSiralama={setSiralama}
               />
+              <OzetKartlari okullar={okullar} siniflar={gorunenSiniflar} gunluk={gunluk} bugun={veri.bugun} guncel={seciliSinavlar.some(guncelMi)} />
+              <GunlukGrafik gunluk={gunluk} />
+              <div className="grid gap-6 lg:grid-cols-2">
+                <Dagilim
+                  baslik="Sınıflara göre dağılım"
+                  aciklama="Başvuruların sınıf düzeylerine payı"
+                  satirlar={gorunenSiniflar
+                    .map((s) => ({ ad: s, n: okullar.reduce((t, o) => t + (o.siniflar[s] ?? 0), 0), renk: renk(s) }))
+                    .filter((x) => x.n > 0)}
+                />
+                <Dagilim
+                  baslik="Okulun ilçesine göre dağılım"
+                  aciklama="Sayfayı bir ilçeyle sınırlamak için ilçeye tıklayın"
+                  satirlar={ilceDagilimi}
+                  secili={ilceGecerli}
+                  sec={(i) => setIlce(i === ilceGecerli ? '' : i)}
+                />
+              </div>
               <IsiHaritasi okullar={okullar} siniflar={gorunenSiniflar} />
             </>
           )}
@@ -196,10 +232,12 @@ type GrafikOkul = OkulSinif & { gorunen: number }
 
 const GRAFIK_Y = 340
 const ETIKET_Y = 190
+/** En yüksek sütunun üstündeki sayı için boşluk */
+const UST_BOSLUK = 24
 
-/** Eksen için yuvarlak üst sınır ve aralık: 42 -> 50 (10'ar) */
+/** Eksen için yuvarlak üst sınır ve aralık: 52 -> 60 (20'şer) */
 function eksen(enCok: number) {
-  const ham = Math.max(1, enCok) / 5
+  const ham = Math.max(1, enCok) / 3
   const kuvvet = 10 ** Math.floor(Math.log10(ham))
   const adim = [1, 2, 2.5, 5, 10].map((c) => c * kuvvet).find((c) => c >= ham) ?? 10 * kuvvet
   const adimTam = Math.max(1, Math.round(adim))
@@ -269,7 +307,7 @@ function SutunGrafigi({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label="Grafik türü">
+          <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5 shadow-sm" role="radiogroup" aria-label="Grafik türü">
             {(
               [
                 ['yigilmis', 'Yığılmış'],
@@ -338,22 +376,22 @@ function SutunGrafigi({
       {/* Grafik */}
       <div className="relative mt-4 flex">
         {/* Y ekseni (kaydırmada sabit kalır) */}
-        <div className="relative w-9 shrink-0" style={{ height: GRAFIK_Y + 8 }} aria-hidden>
+        <div className="relative w-9 shrink-0" style={{ height: GRAFIK_Y + UST_BOSLUK }} aria-hidden>
           {cizgiler.map((c) => (
             <span
               key={c}
               className="absolute right-2 -translate-y-1/2 text-[11px] text-slate-400 tabular-nums"
-              style={{ top: 8 + GRAFIK_Y - (c / ust) * GRAFIK_Y }}
+              style={{ top: UST_BOSLUK + GRAFIK_Y - (c / ust) * GRAFIK_Y }}
             >
               {c}
             </span>
           ))}
         </div>
 
-        <div ref={kaydirma} className="relative min-w-0 flex-1 overflow-x-auto pb-2" onMouseLeave={() => setUzerinde(null)}>
+        <div ref={kaydirma} className="relative grafik-kaydirma min-w-0 flex-1 overflow-x-auto pb-1" onMouseLeave={() => setUzerinde(null)}>
           <div className="relative" style={{ minWidth: '100%', width: 'max-content' }}>
             {/* Izgara */}
-            <div className="pointer-events-none absolute inset-x-0" style={{ top: 8, height: GRAFIK_Y }} aria-hidden>
+            <div className="pointer-events-none absolute inset-x-0" style={{ top: UST_BOSLUK, height: GRAFIK_Y }} aria-hidden>
               {cizgiler.map((c) => (
                 <div
                   key={c}
@@ -378,7 +416,7 @@ function SutunGrafigi({
                     aria-label={`${o.ad}: ${o.gorunen} başvuru`}
                   >
                     {/* Sütun alanı */}
-                    <div className="relative flex w-full items-end justify-center" style={{ height: GRAFIK_Y + 8 }}>
+                    <div className="relative flex w-full items-end justify-center" style={{ height: GRAFIK_Y + UST_BOSLUK }}>
                       {mod === 'yigilmis' ? (
                         <div
                           className="relative flex w-9 flex-col-reverse gap-[2px] transition-opacity"
@@ -411,10 +449,10 @@ function SutunGrafigi({
                       )}
                     </div>
                     {/* Okul adı (dikey) */}
-                    <div className="flex w-full items-start justify-center pt-2" style={{ height: ETIKET_Y }}>
+                    <div className="flex w-full items-end justify-center pt-2 pb-2" style={{ height: ETIKET_Y }}>
                       <span
                         className={`truncate text-xs whitespace-nowrap ${secili ? 'font-semibold text-slate-900' : 'text-slate-600'}`}
-                        style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', maxHeight: ETIKET_Y - 8 }}
+                        style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', maxHeight: ETIKET_Y - 16 }}
                         title={o.ad}
                       >
                         {o.ad}
@@ -485,6 +523,246 @@ function Ipucu({
         <span className="tabular-nums">{okul.gorunen}</span>
       </div>
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Özet kartları
+// ---------------------------------------------------------------------------
+const yuzde = (n: number, toplam: number) => {
+  const y = toplam ? (n / toplam) * 100 : 0
+  return y > 0 && y < 0.5 ? '<%1' : `%${Math.round(y)}`
+}
+const gunTarihi = (gun: string) => new Date(`${gun}T00:00:00Z`)
+const gunEkle = (gun: string, n: number) => new Date(gunTarihi(gun).getTime() + n * 86_400_000).toISOString().slice(0, 10)
+const kisaGun = (gun: string) => gunTarihi(gun).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const uzunGun = (gun: string) =>
+  gunTarihi(gun).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' })
+
+function OzetKartlari({
+  okullar,
+  siniflar,
+  gunluk,
+  bugun,
+  guncel,
+}: {
+  okullar: GrafikOkul[]
+  siniflar: string[]
+  gunluk: Map<string, number>
+  bugun: string
+  guncel: boolean
+}) {
+  const toplam = okullar.reduce((t, o) => t + o.gorunen, 0)
+  const enOkul = okullar.reduce((a, b) => (b.gorunen > a.gorunen ? b : a))
+  const [enSinif, enSinifSayi] = siniflar
+    .map((s): [string, number] => [s, okullar.reduce((t, o) => t + (o.siniflar[s] ?? 0), 0)])
+    .reduce((a, b) => (b[1] > a[1] ? b : a))
+  const ilk5 = okullar
+    .map((o) => o.gorunen)
+    .sort((a, b) => b - a)
+    .slice(0, 5)
+    .reduce((t, n) => t + n, 0)
+
+  let son7 = 0
+  let onceki7 = 0
+  let enGun = ''
+  for (const [gun, n] of gunluk) {
+    const once = gunFarki(gun, bugun)
+    if (once >= 0 && once < 7) son7 += n
+    else if (once >= 7 && once < 14) onceki7 += n
+    if (!enGun || n > (gunluk.get(enGun) ?? 0)) enGun = gun
+  }
+
+  const kartlar = [
+    {
+      ad: 'Başvuru gelen okul',
+      deger: sayi(okullar.length),
+      not:
+        okullar.length > 5
+          ? `İlk 5 okulun payı ${yuzde(ilk5, toplam)}`
+          : `Okul başına ortalama ${(toplam / okullar.length).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} başvuru`,
+    },
+    { ad: 'En çok başvuru gelen okul', deger: enOkul.ad, not: `${sayi(enOkul.gorunen)} başvuru · ${yuzde(enOkul.gorunen, toplam)}` },
+    { ad: 'En çok başvuru gelen sınıf', deger: enSinif, not: `${sayi(enSinifSayi)} başvuru · ${yuzde(enSinifSayi, toplam)}` },
+    guncel
+      ? { ad: 'Son 7 gün', deger: `${sayi(son7)} başvuru`, not: `Önceki 7 gün: ${sayi(onceki7)}` }
+      : { ad: 'En yoğun gün', deger: enGun ? kisaGun(enGun) : '—', not: `${sayi(gunluk.get(enGun) ?? 0)} başvuru` },
+  ]
+
+  return (
+    <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {kartlar.map((k) => (
+        <div key={k.ad} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <dt className="text-sm text-slate-500">{k.ad}</dt>
+          <dd className="mt-1 line-clamp-2 text-xl font-semibold text-slate-900" title={k.deger}>
+            {k.deger}
+          </dd>
+          <dd className="mt-1 text-xs text-slate-500">{k.not}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Zamana göre başvurular (günlük; uzun aralıkta haftalık)
+// ---------------------------------------------------------------------------
+const ZAMAN_Y = 180
+
+function GunlukGrafik({ gunluk }: { gunluk: Map<string, number> }) {
+  const [uzerinde, setUzerinde] = useState<string | null>(null)
+  const gunler = [...gunluk.keys()].sort()
+  const ilk = gunler[0]
+  const son = gunler[gunler.length - 1]
+  const haftalik = gunFarki(ilk, son) > 62
+  // Haftalıkta dilimler pazartesi başlar
+  const haftaBasi = (g: string) => gunEkle(g, -((gunTarihi(g).getUTCDay() + 6) % 7))
+  const adimGun = haftalik ? 7 : 1
+  const dilimler: { bas: string; n: number }[] = []
+  for (let g = haftalik ? haftaBasi(ilk) : ilk; g <= son; g = gunEkle(g, adimGun)) {
+    let n = 0
+    for (let i = 0; i < adimGun; i++) n += gunluk.get(gunEkle(g, i)) ?? 0
+    dilimler.push({ bas: g, n })
+  }
+  const { ust, adim } = eksen(Math.max(...dilimler.map((d) => d.n)))
+  const cizgiler = Array.from({ length: ust / adim + 1 }, (_, i) => i * adim)
+  const etiketAraligi = Math.ceil(dilimler.length / 10)
+  const dilimAdi = (bas: string) => (haftalik ? `${kisaGun(bas)} – ${kisaGun(gunEkle(bas, 6))} haftası` : uzunGun(bas))
+  const odak = dilimler.find((d) => d.bas === uzerinde)
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Zamana göre başvurular</h2>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {haftalik ? 'Her sütun bir hafta.' : 'Her sütun bir gün.'} Sayı için sütunun üzerine gelin.
+          </p>
+        </div>
+        <p className="min-h-5 text-sm text-slate-600" role="status">
+          {odak && (
+            <>
+              {dilimAdi(odak.bas)}: <span className="font-semibold text-slate-900">{sayi(odak.n)} başvuru</span>
+            </>
+          )}
+        </p>
+      </div>
+      <div className="mt-4 flex">
+        <div className="relative w-9 shrink-0" style={{ height: ZAMAN_Y }} aria-hidden>
+          {cizgiler.map((c) => (
+            <span
+              key={c}
+              className="absolute right-2 -translate-y-1/2 text-[11px] text-slate-400 tabular-nums"
+              style={{ top: ZAMAN_Y - (c / ust) * ZAMAN_Y }}
+            >
+              {c}
+            </span>
+          ))}
+        </div>
+        <div className="relative min-w-0 flex-1 pb-6">
+          <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: ZAMAN_Y }} aria-hidden>
+            {cizgiler.map((c) => (
+              <div
+                key={c}
+                className={`absolute inset-x-0 border-t ${c === 0 ? 'border-slate-300' : 'border-slate-100'}`}
+                style={{ top: ZAMAN_Y - (c / ust) * ZAMAN_Y }}
+              />
+            ))}
+          </div>
+          <ul className="relative flex" role="list" onMouseLeave={() => setUzerinde(null)}>
+            {dilimler.map((d, i) => (
+              <li
+                key={d.bas}
+                className="relative flex min-w-0 flex-1 items-end justify-center px-px"
+                style={{ height: ZAMAN_Y }}
+                onMouseEnter={() => setUzerinde(d.bas)}
+                onClick={() => setUzerinde(d.bas)}
+                aria-label={`${dilimAdi(d.bas)}: ${d.n} başvuru`}
+              >
+                <div
+                  className={`w-full max-w-9 rounded-t transition-colors ${uzerinde === d.bas ? 'bg-brand-600' : 'bg-brand-500'}`}
+                  style={{ height: d.n ? Math.max(2, (d.n / ust) * ZAMAN_Y) : 0 }}
+                />
+                {i % etiketAraligi === 0 && (
+                  <span
+                    className={`absolute top-full left-1/2 mt-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap text-slate-500 ${
+                      (i / etiketAraligi) % 2 ? 'hidden sm:block' : ''
+                    }`}
+                    aria-hidden
+                  >
+                    {kisaGun(d.bas)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Yatay çubuklu dağılım (sınıf, ilçe)
+// ---------------------------------------------------------------------------
+function Dagilim({
+  baslik,
+  aciklama,
+  satirlar,
+  secili,
+  sec,
+}: {
+  baslik: string
+  aciklama: string
+  satirlar: { ad: string; n: number; renk?: string }[]
+  secili?: string
+  sec?: (ad: string) => void
+}) {
+  const toplam = satirlar.reduce((t, x) => t + x.n, 0)
+  const enCok = Math.max(1, ...satirlar.map((x) => x.n))
+  return (
+    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="text-base font-semibold text-slate-900">{baslik}</h2>
+      <p className="mt-0.5 text-sm text-slate-500">{aciklama}</p>
+      <ul className="mt-4 space-y-1">
+        {satirlar.map((x) => {
+          const icerik = (
+            <>
+              <span className="w-24 shrink-0 truncate text-left text-slate-700 sm:w-32" title={x.ad || undefined}>
+                {x.ad || 'İlçe bilgisi yok'}
+              </span>
+              <span className="h-4 min-w-0 flex-1">
+                <span
+                  className={`block h-full rounded-r ${x.renk ? '' : 'bg-brand-500'}`}
+                  style={{ width: `${(x.n / enCok) * 100}%`, minWidth: 2, background: x.renk }}
+                />
+              </span>
+              <span className="w-10 shrink-0 text-right font-semibold text-slate-900 tabular-nums">{sayi(x.n)}</span>
+              <span className="w-10 shrink-0 text-right text-xs text-slate-500 tabular-nums">{yuzde(x.n, toplam)}</span>
+            </>
+          )
+          const sinif = 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition'
+          return (
+            <li key={x.ad}>
+              {sec && x.ad ? (
+                <button
+                  type="button"
+                  onClick={() => sec(x.ad)}
+                  aria-pressed={secili === x.ad}
+                  className={`${sinif} hover:bg-slate-50 ${secili === x.ad ? 'bg-slate-100' : ''} ${
+                    secili && secili !== x.ad ? 'opacity-50' : ''
+                  }`}
+                >
+                  {icerik}
+                </button>
+              ) : (
+                <div className={`${sinif} ${secili ? 'opacity-50' : ''}`}>{icerik}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
